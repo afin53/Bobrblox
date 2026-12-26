@@ -26,7 +26,7 @@ export function validate(raw){
  const gui=raw.gui&&typeof raw.gui==='object'?{title:String(raw.gui.title||'').slice(0,50),text:String(raw.gui.text||'').slice(0,120),
   buttons:(Array.isArray(raw.gui.buttons)?raw.gui.buttons:[]).slice(0,4).filter(b=>b&&['sound','teleport'].includes(b.type)).map(b=>({label:String(b.label||'Дія').slice(0,24),type:b.type,sound:['click','chime','bell','pop','jump'].includes(b.sound)?b.sound:'chime',to:vec(b.to,[0,0,0])}))}:null;
  const viewDistance=Number.isFinite(raw.viewDistance)?Math.max(12,Math.min(100,raw.viewDistance)):null;
- return {name:raw.name.trim().slice(0,40),description:String(raw.description||'Карта Studio').slice(0,140),spawn:vec(raw.spawn,[0,0,8]),ground:color(raw.ground,'#83ad72'),parts,rules,baseplates,clouds,gui,viewDistance,thumbnail:image(raw.thumbnail)};
+ return {name:raw.name.trim().slice(0,40),description:String(raw.description||'Карта Studio').slice(0,140),generatedBy:String(raw.generatedBy||'').trim().slice(0,40),spawn:vec(raw.spawn,[0,0,8]),ground:color(raw.ground,'#83ad72'),parts,rules,baseplates,clouds,gui,viewDistance,thumbnail:image(raw.thumbnail)};
 }
 export function loadStudio(){
  try{return JSON.parse(localStorage.getItem(KEY)||'[]').filter(x=>typeof x.id==='string'&&x.id.startsWith('local-')).map(x=>({...validate(x),id:x.id}));}catch{return [];}
@@ -69,6 +69,7 @@ export function studioHTML(list){
  return `<h1 class="pageTitle">Boplox Studio</h1><p class="pageIntro">Створюй карти з JSON, додавай обкладинки та тестуй їх у цьому браузері.</p>
  <section class="panel studioPanel"><h2>Промпт для нейромережі</h2><p>Скопіюй промпт, встав у нейромережу та перенеси отриманий JSON у редактор.</p><button id="copyPrompt" class="primary">Скопіювати промпт</button></section>
  <section class="panel studioPanel"><h2>Редактор карти</h2><label>Імпортувати JSON <input id="studioFile" type="file" accept=".json,application/json"></label>
+ <label>Нейромережа, що згенерувала JSON <input id="studioModel" maxlength="40" placeholder="Наприклад, ChatGPT, Gemini, Claude"></label>
  <label>Код карти JSON <textarea id="studioCode" spellcheck="false">${esc(JSON.stringify(example,null,2))}</textarea></label>
  <label>Обкладинка PNG, JPEG або WebP <input id="studioImage" type="file" accept="image/png,image/jpeg,image/webp"></label>
  <img id="studioPreview" class="studioPreview" hidden alt="Обкладинка карти">
@@ -94,7 +95,7 @@ export function bindStudio(list,onChange,client){
  const $=s=>document.querySelector(s),code=$('#studioCode'),msg=$('#studioMsg'),preview=$('#studioPreview');
  let editing=null,thumb='';
  const show=t=>{thumb=t;preview.hidden=!t;if(t)preview.src=t;else preview.removeAttribute('src');};
- const read=()=>{const m=validate(JSON.parse(code.value));m.thumbnail=thumb||m.thumbnail;return m;};
+ const read=()=>{const m=validate(JSON.parse(code.value));m.generatedBy=$('#studioModel').value.trim().slice(0,40);m.thumbnail=thumb||m.thumbnail;return m;};
  const fail=e=>{msg.textContent=e.message||String(e);};
  $('#copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText($('#jsMode').checked?jsPrompt:masterPrompt);msg.textContent='Промпт скопійовано.';}catch{window.prompt('Скопіюй промпт',$('#jsMode').checked?jsPrompt:masterPrompt);msg.textContent='Промпт доступний для копіювання.';}};
  $('#jsMode').onchange=()=>{$('#jsFields').hidden=!$('#jsMode').checked;};
@@ -115,7 +116,7 @@ export function bindStudio(list,onChange,client){
    }
   }catch(e){out.textContent=e.message||String(e);}finally{button.disabled=false;}
  };
- $('#studioFile').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>1000000)throw Error('JSON завеликий.');const m=validate(JSON.parse(await f.text()));code.value=JSON.stringify(m,null,2);show(m.thumbnail);editing=null;msg.textContent='JSON імпортовано.';}catch(e){fail(e);}};
+ $('#studioFile').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>1000000)throw Error('JSON завеликий.');const m=validate(JSON.parse(await f.text()));code.value=JSON.stringify(m,null,2);$('#studioModel').value=m.generatedBy||'';show(m.thumbnail);editing=null;msg.textContent='JSON імпортовано.';}catch(e){fail(e);}};
  $('#studioImage').onchange=async e=>{try{
   const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>8000000)throw Error('Обери PNG, JPEG або WebP до 8 МБ.');
   const bmp=await createImageBitmap(f),c=document.createElement('canvas');c.width=640;c.height=360;
@@ -130,7 +131,7 @@ export function bindStudio(list,onChange,client){
   const m=read(),url=URL.createObjectURL(new Blob([JSON.stringify(m,null,2)],{type:'application/json'})),a=document.createElement('a');
   a.href=url;a.download='boplox-map.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
  }catch(e){fail(e);}};
- $('#studioNew').onclick=()=>{editing=null;code.value=JSON.stringify(example,null,2);show('');msg.textContent='Новий шаблон.';};
- document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{const m=list.find(x=>x.id===b.dataset.edit);if(!m)return;editing=m.id;code.value=JSON.stringify(m,null,2);show(m.thumbnail);msg.textContent='Редагування карти.';code.scrollIntoView({behavior:'smooth'});});
+ $('#studioNew').onclick=()=>{editing=null;code.value=JSON.stringify(example,null,2);$('#studioModel').value='';show('');msg.textContent='Новий шаблон.';};
+ document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{const m=list.find(x=>x.id===b.dataset.edit);if(!m)return;editing=m.id;code.value=JSON.stringify(m,null,2);$('#studioModel').value=m.generatedBy||'';show(m.thumbnail);msg.textContent='Редагування карти.';code.scrollIntoView({behavior:'smooth'});});
  document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{try{if(!confirm('Видалити локальну карту?'))return;const next=list.filter(x=>x.id!==b.dataset.delete);persist(next);onChange(next);}catch(e){fail(e);}});
 }
