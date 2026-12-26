@@ -88,8 +88,9 @@ export function createWorld(){return createLocalPlace(${esc(JSON.stringify(examp
  <label>GitHub fine-grained token <input id="pubToken" type="password" autocomplete="off" placeholder="Contents: read and write"></label>
  <p>Токен надсилається тільки до GitHub API та не зберігається. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Створити токен</a> з доступом до Bobrblox.</p></div>
  <button id="publishMap" class="primary">Опублікувати карту</button><p id="publishMsg" role="status"></p></section>
- <section class="panel studioPanel"><h2>Мої карти</h2>${list.length?list.map(m=>`<div class="studioRow"><b>${esc(m.name)}</b><button class="secondary" data-edit="${esc(m.id)}">Редагувати</button><button class="secondary" data-delete="${esc(m.id)}">Видалити</button></div>`).join(''):'<p>Поки немає локальних карт.</p>'}</section>
- <p class="pageIntro">Збережені чернетки залишаються в цьому браузері. Для спільного каталогу натисни «Опублікувати карту».</p>`;
+ <section class="panel studioPanel"><h2>Мої карти на цьому пристрої</h2>${list.length?list.map(m=>`<div class="studioRow"><b>${esc(m.name)}</b><button class="secondary" data-edit="${esc(m.id)}">Редагувати</button><button class="secondary" data-delete="${esc(m.id)}">Видалити</button></div>`).join(''):'<p>Поки немає локальних карт.</p>'}</section>
+ <section class="panel studioPanel"><h2>Мої опубліковані ігри</h2><p>Ці ігри збережені в Supabase і видимі іншим гравцям.</p><div id="myCommunityGames"><p>Завантаження твоїх ігор…</p></div></section>
+ <p class="pageIntro">Чернетки залишаються в цьому браузері. Опубліковані ігри можна видалити з каталогу спільноти.</p>`;
 }
 export function bindStudio(list,onChange,client){
  const $=s=>document.querySelector(s),code=$('#studioCode'),msg=$('#studioMsg'),preview=$('#studioPreview');
@@ -97,8 +98,38 @@ export function bindStudio(list,onChange,client){
  const show=t=>{thumb=t;preview.hidden=!t;if(t)preview.src=t;else preview.removeAttribute('src');};
  const read=()=>{const m=validate(JSON.parse(code.value));m.generatedBy=$('#studioModel').value.trim().slice(0,40);m.thumbnail=thumb||m.thumbnail;return m;};
  const fail=e=>{msg.textContent=e.message||String(e);};
+ const loadPublished=async()=>{
+  const box=$('#myCommunityGames');if(!box)return;
+  if(!client){box.textContent='Supabase не налаштовано.';return;}
+  try{
+   const {myCommunityCatalog}=await import('./community.js');
+   const maps=await myCommunityCatalog(client);
+   box.replaceChildren();
+   if(!maps.length){box.textContent='Ти ще не публікував ігор.';return;}
+   for(const m of maps){
+    const row=document.createElement('div');row.className='studioRow';
+    const title=document.createElement('b');title.textContent=m.name;row.append(title);
+    const date=document.createElement('span');date.className='muted';date.textContent=new Date(m.created_at).toLocaleDateString('uk-UA');row.append(date);
+    const del=document.createElement('button');del.className='secondary';del.textContent='Видалити';del.dataset.communityDelete=m.id;row.append(del);
+    box.append(row);
+   }
+  }catch(e){box.textContent=e.message||'Не вдалося завантажити ігри.';}
+ };
+ loadPublished();
+
  $('#copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText($('#jsMode').checked?jsPrompt:masterPrompt);msg.textContent='Промпт скопійовано.';}catch{window.prompt('Скопіюй промпт',$('#jsMode').checked?jsPrompt:masterPrompt);msg.textContent='Промпт доступний для копіювання.';}};
  $('#jsMode').onchange=()=>{$('#jsFields').hidden=!$('#jsMode').checked;};
+ $('#myCommunityGames').onclick=async e=>{
+  const b=e.target.closest('[data-community-delete]');if(!b)return;
+  if(!confirm('Видалити цю опубліковану гру з каталогу для всіх?'))return;
+  b.disabled=true;
+  try{
+   const {deleteCommunity}=await import('./community.js');
+   await deleteCommunity(client,b.dataset.communityDelete);
+   await loadPublished();
+   window.dispatchEvent(new Event('boplox-community-change'));
+  }catch(err){alert(err.message||String(err));b.disabled=false;}
+ };
  $('#publishMap').onclick=async()=>{
   const button=$('#publishMap'),out=$('#publishMsg');button.disabled=true;out.textContent='Публікація…';
   try{
