@@ -20,7 +20,7 @@ jobs:
           node-version: 24
       - uses: actions/configure-pages@v5
       - name: Run Studio and game tests
-        run: node --experimental-default-type=module tests/studio.mjs && node --experimental-default-type=module tests/studio-extras.mjs && node --experimental-default-type=module tests/places.mjs
+        run: node tests/studio.mjs && node tests/studio-extras.mjs && node tests/places.mjs
       - run: python3 tools/build_pages.py
         env:
           BOPLOX_SUPABASE_URL: ${{ vars.BOPLOX_SUPABASE_URL }}
