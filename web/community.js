@@ -4,11 +4,11 @@ export async function communityCatalog(client){
  if(!client)return [];
  const rows=[];
  for(let from=0;;from+=100){
-  const {data,error}=await client.from('boplox_public_places').select('id,name:data->>name,description:data->>description,thumbnail:data->>thumbnail').order('created_at',{ascending:false}).range(from,from+99);
+  const {data,error}=await client.from('boplox_public_places').select('id,name:data->>name,description:data->>description,thumbnail:data->>thumbnail,generatedBy:data->>generatedBy').order('created_at',{ascending:false}).range(from,from+99);
   if(error)throw error;
   rows.push(...data);if(data.length<100)break;
  }
- return rows.map(r=>({id:'community-'+r.id,community:true,uuid:r.id,name:filterText(r.name||'Карта'),description:filterText(r.description||''),thumbnail:/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(r.thumbnail||'')?r.thumbnail:'',category:'Спільнота',art:'garden'}));
+ return rows.map(r=>({id:'community-'+r.id,community:true,uuid:r.id,name:filterText(r.name||'Карта'),description:filterText(r.description||''),generatedBy:filterText(r.generatedBy||''),thumbnail:/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(r.thumbnail||'')?r.thumbnail:'',category:'Спільнота',art:'garden'}));
 }
 export async function communityWorld(client,id){
  const {data,error}=await client.from('boplox_public_places').select('data').eq('id',id).single();
