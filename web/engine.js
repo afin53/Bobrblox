@@ -31,6 +31,17 @@ function meshFor(sx,sy,sz,shape){
   for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){
    const v=[x,y,z];polys.push([[id(v,0),id(v,1),id(v,2)],norm(v)]);
   }
+ }else if(shape==='sphere'){
+  const rings=8,count=12;
+  for(let j=0;j<=rings;j++)for(let i=0;i<count;i++){
+   const lat=-Math.PI/2+j*Math.PI/rings,a=i*2*Math.PI/count;
+   verts.push([sx*Math.cos(lat)*Math.cos(a),sy*Math.sin(lat),sz*Math.cos(lat)*Math.sin(a)]);
+  }
+  for(let j=0;j<rings;j++)for(let i=0;i<count;i++){
+   const a=j*count+i,b=j*count+(i+1)%count,c=b+count,d=a+count;
+   const n=norm(verts[a].map((v,k)=>(v+verts[b][k]+verts[c][k]+verts[d][k])/4));
+   polys.push([[a,b,c,d],n,(j===2||j===5)&&i%3===0?'#34435a':undefined]);
+  }
  }else if(shape==='round'){
   const count=16;
   for(const y of [-sy,sy])for(let i=0;i<count;i++){

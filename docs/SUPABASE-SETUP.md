@@ -6,7 +6,7 @@
 2. У **SQL Editor → New query** встав увесь файл `docs/supabase.sql` та натисни Run. Виконай його один раз у новому проєкті. Він створює профілі, тригер реєстрації та політики доступу.
 3. У **Project Settings → API / API Keys** скопіюй Project URL та **Publishable key**. Для старих проєктів підходить ключ `anon`. Ключі `secret` і `service_role` ніколи не додавай у сайт чи GitHub.
 4. У **Authentication → URL Configuration** встанови Site URL на адресу свого GitHub Pages, наприклад `https://USERNAME.github.io/Boplox/`. Додай цю ж адресу до Redirect URLs. Для локального тесту додай `http://localhost:8000/`.
-5. У **Authentication → Providers → Email** перевір, що вхід через email увімкнено. Якщо підтвердження пошти ввімкнено, користувач має відкрити лист перед входом. Для публічної гри налаштуй власний SMTP і перевір доставку листів.
+5. Для реєстрації за логіном увімкни Email provider та вимкни Confirm email. Нові акаунти використовують технічні адреси без поштової скриньки. Це не підтверджує особу власника. Для входу за логіном розгорни серверний обробник із supabase/functions/boplox-login та застосуй supabase/login-lookup.sql. Не публікуй службові ключі.
 6. У **Realtime → Settings** вимкни Allow public access, якщо це окремий проєкт Boplox. Гра використовує приватні канали та політики з SQL. Зміна впливає на всі канали цього проєкту.
 
 ## 2. GitHub Pages

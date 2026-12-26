@@ -30,3 +30,9 @@ body.playing{overflow:hidden}#gameCanvas{touch-action:none}
 #chatHint{color:#aeb9ca;font-size:11px}
 #driveStatus{right:18px;bottom:18px;padding:10px 13px;font-weight:700;font-size:13px}
 #captchaBox{min-height:65px;overflow:hidden;margin:12px 0}
+.art.football{background:radial-gradient(ellipse at center,#548568,#294b43)}
+#footballScore,#footballLobby{position:fixed;z-index:7;background:#172132ed;border:1px solid #52627a;border-radius:12px;color:#f1f4fa}
+#footballScore{top:20px;left:50%;transform:translateX(-50%);padding:9px 14px;font-weight:800}
+#footballLobby{left:18px;top:86px;width:min(280px,calc(100vw - 36px));padding:16px}
+#footballLobby p,#footballHint{font-size:13px;color:#b7c7db;margin:8px 0;display:block}
+#footballReady:disabled{opacity:.5;cursor:wait}

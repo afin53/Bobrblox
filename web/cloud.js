@@ -8,7 +8,7 @@ export class Cloud {
  constructor(clientOverride=undefined){
   this.client=clientOverride!==undefined?clientOverride:(configured?createClient(SUPABASE_URL,SUPABASE_KEY):null);
   this.sid=crypto.randomUUID();this.joined=Date.now();this.lobbyPlayers=[];this.peers=new Map();this.status=configured?'connecting':'offline';
-  this.room=null;this.lobby=null;this.body=null;this.owner=null;this.host=null;this.epoch=0;this.ready=false;
+  this.room=null;this.lobby=null;this.body=null;this.owner=null;this.host=null;this.epoch=0;this.ready=false;this.carImpacts=[];this.impactTimes=new Map();
  }
  async init(){
   if(!this.client)return null;
@@ -21,9 +21,18 @@ export class Cloud {
  }
  async auth(mode,{email,password,username,captchaToken}){
   const auth=this.client.auth;
-  const result=mode==='register'
-   ?await auth.signUp({email,password,options:{data:{username},captchaToken,emailRedirectTo:location.origin+location.pathname}})
-   :await auth.signInWithPassword({email,password,options:{captchaToken}});
+  username=String(username||'').trim();
+  if(!/^[A-Za-z0-9_А-Яа-яІіЇїЄєҐґ]{3,20}$/.test(username))throw Error('Логін має містити 3–20 літер, цифр або _.');
+  let result;
+  if(mode==='register'){
+   const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(username.toLowerCase()));
+   const id=[...new Uint8Array(digest)].map(n=>n.toString(16).padStart(2,'0')).join('');
+   result=await auth.signUp({email:id+'@accounts.boplox.invalid',password,options:{data:{username},captchaToken}});
+  }else{
+   const {data,error}=await this.client.functions.invoke('boplox-login',{body:{username,password}});
+   if(error||!data?.access_token||!data?.refresh_token)throw Error('Неправильний логін або пароль чи забагато спроб.');
+   result=await auth.setSession({access_token:data.access_token,refresh_token:data.refresh_token});
+  }
   if(result.error)throw result.error;
   if(!result.data.session)return {confirm:true};
   return {user:await this.profile()};
@@ -57,14 +66,15 @@ export class Cloud {
    this.notify();
   });
  }
- presence(){return {sid:this.sid,joined:this.joined,name:this.profileData?.username||'Player',colors:cleanColors(this.profileData?.colors),accessories:cleanAccessories(this.profileData?.accessories),place:this.placeId};}
+ presence(){return {sid:this.sid,joined:this.joined,name:this.profileData?.username||'Player',colors:cleanColors(this.profileData?.colors),accessories:cleanAccessories(this.profileData?.accessories),place:this.placeId,footballReady:!!this.footballReady};}
+ async setFootballReady(value){this.footballReady=!!value;if(this.room)await this.room.track(this.presence());}
  async setProfile(profile){this.profileData=profile;if(this.lobby)await this.lobby.track(this.presence());if(this.room)await this.room.track(this.presence());}
  send(ch,event,payload){if(ch)ch.send({type:'broadcast',event,payload}).catch(()=>{});}
  async enter(id,profile,body=null){
   await this.exit();this.placeId=id;this.initBody(body);
   if(!this.client||!profile)return;
   this.profileData=profile;if(this.lobby)await this.lobby.track(this.presence());
-  this.epoch=0;this.owner=null;this.host=null;this.body=null;this.peers.clear();this.ready=false;this.sendClock=0;
+  this.epoch=0;this.owner=null;this.host=null;this.peers.clear();this.ready=false;this.sendClock=0;
   const ch=this.client.channel('boplox:room:'+id,{config:{private:true,broadcast:{self:false},presence:{key:this.sid}}});
   this.room=ch;
   ch.on('presence',{event:'sync'},()=>{
@@ -80,7 +90,7 @@ export class Cloud {
   ch.on('broadcast',{event:'move'},({payload:p})=>{
    if(this.room!==ch||!p||p.sid===this.sid||!this.members?.has(p.sid)||!vec(p.p)||!Number.isFinite(p.yaw))return;
    const m=this.members.get(p.sid),old=this.peers.get(p.sid);
-   const car=p.car&&vec(p.car.p)&&Number.isFinite(p.car.yaw)?{p:[...p.car.p],yaw:p.car.yaw,driving:!!p.car.driving}:null;
+   const car=p.car&&vec(p.car.p)&&Number.isFinite(p.car.yaw)?{p:[...p.car.p],yaw:p.car.yaw,driving:!!p.car.driving,speed:Math.max(-12,Math.min(25,Number(p.car.speed)||0)),side:Math.max(-12,Math.min(12,Number(p.car.side)||0))}:null;
    const carTarget=car?{...car}:null;
    if(car&&old?.car){car.p=[...old.car.p];car.yaw=old.car.yaw;}
    this.peers.set(p.sid,{...m,car,carTarget,colors:cleanColors(m.colors),accessories:cleanAccessories(m.accessories),target:p.p,pos:old?.pos||[...p.p],yaw:old?.yaw??p.yaw,targetYaw:p.yaw,speed:Math.max(0,Math.min(1,Number(p.speed)||0))});
@@ -88,6 +98,14 @@ export class Cloud {
   ch.on('broadcast',{event:'chat'},({payload:p})=>{
    if(this.room!==ch||!p||p.sid===this.sid||!this.members?.has(p.sid)||typeof p.text!=='string')return;
    const text=p.text.trim().slice(0,160);if(text)this.onChat?.({name:this.members.get(p.sid).name||'Player',text});
+  });
+  ch.on('broadcast',{event:'impact'},({payload:p})=>{
+   if(this.room!==ch||!p||p.to!==this.sid||!this.members?.has(p.sid)||!Array.isArray(p.impulse)||p.impulse.length!==2||!p.impulse.every(n=>Number.isFinite(n)&&Math.abs(n)<=15))return;
+   const now=Date.now();if(now-(this.impactTimes.get(p.sid)||0)<250)return;
+   this.impactTimes.set(p.sid,now);this.carImpacts.push({sid:p.sid,impulse:p.impulse});if(this.carImpacts.length>20)this.carImpacts.shift();
+  });
+  for(const event of ['football_state','football_kick'])ch.on('broadcast',{event},({payload:p})=>{
+   if(this.room===ch&&p&&this.members?.has(p.sid))this.onFootballMessage?.(event,p);
   });
   ch.on('broadcast',{event:'claim'},({payload:p})=>{
    if(this.room!==ch||this.host!==this.sid||!this.body||!this.members?.has(p?.sid)||!vec(p?.pos)||!vec(p?.impulse))return;
@@ -138,6 +156,7 @@ export class Cloud {
   this.lastChat=now;this.send(this.room,'chat',{sid:this.sid,text});
   this.onChat?.({name:this.profileData?.username||'Ти',text});return true;
  }
+ sendImpact(sid,impulse){if(this.room&&this.ready&&this.members?.has(sid))this.send(this.room,'impact',{sid:this.sid,to:sid,impulse});}
  tick(dt,game){
   this.localPos=game.pos;
   for(const peer of this.peers.values()){
@@ -150,13 +169,13 @@ export class Cloud {
   if(!this.room||!this.ready)return;
   this.sendClock=(this.sendClock||0)+dt;
   if(this.sendClock<.1)return;this.sendClock=0;
-  this.send(this.room,'move',{sid:this.sid,p:game.pos,yaw:game.facing,speed:Math.min(1,Math.hypot(game.vel[0],game.vel[2])/5.4),car:game.car?{p:game.car.p,yaw:game.car.yaw,driving:game.car.driving}:null});
+  this.send(this.room,'move',{sid:this.sid,p:game.pos,yaw:game.facing,speed:Math.min(1,Math.hypot(game.vel[0],game.vel[2])/5.4),car:game.car?{p:game.car.p,yaw:game.car.yaw,driving:game.car.driving,speed:game.car.speed||0,side:game.car.side||0}:null});
   this.grantClock=(this.grantClock||0)+.1;
   if(this.host===this.sid&&this.body&&this.grantClock>=1){this.grantClock=0;this.send(this.room,'grant',this.grantData());}
   if(this.initial&&this.body&&this.owner===this.sid)this.send(this.room,'body',{sid:this.sid,epoch:this.epoch,...this.body});
  }
  async exit(){
-  const ch=this.room;this.room=null;this.ready=false;this.peers.clear();this.members=new Map();this.owner=null;this.host=null;this.body=null;this.initial=null;this.placeId=null;
+  const ch=this.room;this.room=null;this.ready=false;this.footballReady=false;this.peers.clear();this.carImpacts=[];this.impactTimes.clear();this.members=new Map();this.owner=null;this.host=null;this.body=null;this.initial=null;this.placeId=null;
   if(ch)await this.client.removeChannel(ch);
   if(this.lobby)await this.lobby.track(this.presence());this.notify();
  }

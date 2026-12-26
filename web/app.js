@@ -76,7 +76,7 @@ async function launch(id){
  launching=true;
  try{
   const mod=await import(p.module),world=mod.createPlace();
-  $('#gameCanvas').hidden=false;$('#gameHud').hidden=false;$('#gameTitle').textContent=p.name;$('#gameHelp').textContent=world.drive?'E — сісти / вийти · WASD — керування · T — чат':world.dynamic?'Клік по помаранчевому блоку — передати володіння й штовхнути · WASD — рух':'WASD — рух · Space — стрибок · миша — камера';$('#pause').hidden=true;
+  $('#gameCanvas').hidden=false;$('#gameHud').hidden=false;$('#gameTitle').textContent=p.name;$('#gameHelp').textContent=world.football?'WASD — рух · F — удар по м’ячу · T — чат':world.drive?'E — сісти / вийти · WASD — керування · T — чат':world.dynamic?'Клік по помаранчевому блоку — передати володіння й штовхнути · WASD — рух':'WASD — рух · Space — стрибок · миша — камера';$('#pause').hidden=true;
   await cloud.enter(id,user,world.dynamic);
   document.body.classList.add('playing');$('#playerLabels').hidden=false;game.start(world,colors,accessories);chat.start();updateNetworkUI();recent=[id,...recent.filter(x=>x!==id)].slice(0,20);store('boplox.recent',recent);
  }catch(e){document.body.classList.remove('playing');$('#gameCanvas').hidden=true;$('#gameHud').hidden=true;alert('Не вдалося відкрити плейс: '+e.message);}
@@ -94,9 +94,9 @@ function authMode(m){
  $('#authHint').textContent=configured?'Увійди для спільної гри через Supabase.':reg?'Створи акаунт для збереження аватара.':'Увійди, щоб зберігати свого аватара.';
  $('#authSubmit').textContent=reg?'Зареєструватися':'Увійти';
  $('#authSwitch').textContent=reg?'Уже є акаунт? Увійти':'Створити обліковий запис';
- $('#usernameField').hidden=configured&&!reg;
- $('#authForm [name=username]').required=!configured||reg;
- $('#emailField').hidden=!configured;$('#authForm [name=email]').required=configured;
+ $('#usernameField').hidden=false;
+ $('#authForm [name=username]').required=true;
+ $('#emailField').hidden=true;$('#authForm [name=email]').required=false;
  if(globalThis.BOPLOX_STATIC&&!configured)$('#authHint').textContent='Демо-акаунт лише в цьому браузері. Не використовуй справжній пароль.';
  $('#authError').textContent='';$('#authForm [name=password]').autocomplete=reg?'new-password':'current-password';
  resetCaptcha();requestAnimationFrame(()=>showCaptcha().catch(e=>{$('#authError').textContent=e.message;}));

@@ -17,6 +17,12 @@ function island(){
  tiles(a,-4,-3,9,7,.19,'#72d596');return a;
 }
 export function scene(kind){
+ if(kind==='football'){
+  const a=[B([0,-.5,0],[10,.9,7],'#476c55'),B([0,0,0],[9.8,.15,6.8],'#60a56c'),B([0,.09,0],[9,.02,.10],'#e8efda')];
+  for(const x of [-3,3])a.push(B([x,1,-2],[.14,2,.14],'#eef3ef'));
+  a.push(B([0,2,-2],[6.2,.15,.15],'#eef3ef'),B([0,.5,0],[.85,.85,.85],'#f3f1e4',{shape:'sphere'}));
+  return a;
+ }
  if(kind==='drive'){
   const a=[B([0,-.5,0],[10,.9,7],'#637c67'),B([0,-.01,0],[9.8,.12,6.8],'#465364'),carModel([0,.06,0],-.65)];
   for(let x=-4;x<=4;x+=2)a.push(B([x,.07,-2.6],[.9,.04,.12],'#f2c550'));

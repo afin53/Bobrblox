@@ -1,6 +1,7 @@
 import {Renderer,box,avatar,defaults,turn,projectPoint} from './engine.js';
 import {carModel} from './car-model.js';
-import {driveStep} from './driving.js';
+import {driveStep,applyImpulse} from './driving.js';
+import {Football} from './football.js';
 function groundTint(a,b){const x=parseInt(a.slice(1),16),y=parseInt((b||a).slice(1),16);return '#'+[16,8,0].map(n=>Math.round(((x>>n)&255)*.75+((y>>n)&255)*.25).toString(16).padStart(2,'0')).join('');}
 function shadow(p,place,width=1.65,length=1.12){
  const ground=place.ground||{color:'#86ae86'},x=p[0],z=p[2];
@@ -27,7 +28,7 @@ function sound(kind){
 }
 export class Game{
  constructor(canvas){this.canvas=canvas;this.renderer=new Renderer(canvas);this.keys=new Set();this.running=false;this.paused=false;
-  window.addEventListener('keydown',e=>{if(!this.running||e.target?.matches?.('input,textarea'))return;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();this.keys.add(e.code);if(e.code==='Space'&&!e.repeat&&!this.paused)this.jump=true;if(e.code==='KeyE'&&!e.repeat&&!this.paused)this.interact();if(e.code==='Escape'&&!e.repeat)this.onMenu?.();});
+  window.addEventListener('keydown',e=>{if(!this.running||e.target?.matches?.('input,textarea'))return;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();this.keys.add(e.code);if(e.code==='Space'&&!e.repeat&&!this.paused)this.jump=true;if(e.code==='KeyE'&&!e.repeat&&!this.paused)this.interact();if(e.code==='KeyF'&&!e.repeat&&!this.paused)this.football?.kick();if(e.code==='Escape'&&!e.repeat)this.onMenu?.();});
   window.addEventListener('keyup',e=>this.keys.delete(e.code));window.addEventListener('blur',()=>this.keys.clear());
   canvas.addEventListener('pointerdown',e=>{if(this.running&&!this.paused){this.down=[e.clientX,e.clientY];this.drag=e.clientX;this.dragY=e.clientY;canvas.setPointerCapture(e.pointerId);}});
   canvas.addEventListener('pointermove',e=>{if(this.drag==null)return;this.yaw-=(e.clientX-this.drag)*.006;this.pitch=Math.max(.18,Math.min(1.05,this.pitch+(e.clientY-this.dragY)*.005));this.drag=e.clientX;this.dragY=e.clientY;});
@@ -46,17 +47,18 @@ export class Game{
  start(place,colors,accessories={}){
   this.place=place;this.colors=colors||defaults;this.accessories=accessories;this.pos=[...place.spawn];this.vel=[0,0,0];this.facing=0;this.yaw=.55;this.pitch=.43;this.distance=8;this.hp=100;this.grounded=false;this.time=0;this.stepTimer=0;this.damageTimer=0;this.jump=false;this.keys.clear();this.paused=false;this.running=true;
   this.car=place.drive?{p:[...place.drive.spawn],yaw:Math.PI,speed:0,driving:false,checkpoint:0,laps:0}:null;
+  this.football=place.football?new Football(this.network,this):null;
   if(this.car){let hash=0;for(const c of this.network?.sid||'')hash=(hash*31+c.charCodeAt(0))>>>0;this.car.p[0]+=(hash%5-2)*2.7;this.pos=[this.car.p[0]+1.7,0,this.car.p[2]+3];}
   this.pushClock=0;this.npcs=(place.npcs||[]).map(n=>({...n,base:[...n.p]}));place.onEnter?.(this);this.last=performance.now();sound('click');requestAnimationFrame(t=>this.frame(t));
  }
- stop(){this.running=false;this.keys.clear();this.drag=null;}
+ stop(){this.running=false;this.football?.stop();this.football=null;this.keys.clear();this.drag=null;}
  pause(v){this.paused=v;this.keys.clear();this.drag=null;}
  interact(){
   if(!this.car)return;
   if(this.car.driving){
    const p=[this.car.p[0]+Math.cos(this.car.yaw)*2,0,this.car.p[2]-Math.sin(this.car.yaw)*2];
    if(this.place.parts.some(b=>!b.decor&&!b.damage&&this.overlaps(p,b)))return;
-   this.car.driving=false;this.car.speed=0;this.pos=p;this.vel=[0,0,0];
+   this.car.driving=false;this.pos=p;this.vel=[0,0,0];
   }else if(Math.hypot(this.pos[0]-this.car.p[0],this.pos[2]-this.car.p[2])<4.5){
    this.car.driving=true;this.pos=[...this.car.p];this.vel=[0,0,0];this.facing=this.car.yaw;this.yaw=this.car.yaw+Math.PI;
   }else return;
@@ -69,12 +71,21 @@ export class Game{
   this.time+=dt;this.damageTimer=Math.max(0,this.damageTimer-dt);this.pushClock=Math.max(0,this.pushClock-dt);
   let key=k=>this.keys.has(k)?1:0,dx=key('KeyD')+key('ArrowRight')-key('KeyA')-key('ArrowLeft'),dz=key('KeyS')+key('ArrowDown')-key('KeyW')-key('ArrowUp');
   let len=Math.hypot(dx,dz);if(len>1){dx/=len;dz/=len;}
+  if(this.car){
+   for(const impact of this.network?.carImpacts?.splice(0)||[]){
+    const peer=this.network.peers.get(impact.sid);
+    if(peer?.car&&Math.hypot(peer.car.p[0]-this.car.p[0],peer.car.p[2]-this.car.p[2])<8)applyImpulse(this.car,impact.impulse);
+   }
+  }
+  const cars=this.car?[...(this.network?.peers||[])].filter(([,p])=>p.car).map(([sid,p])=>({...p.car,sid})):[];
+  const stepCar=input=>driveStep(this.car,dt,input,this.place,cars,(sid,impulse)=>this.network?.sendImpact(sid,impulse));
   if(this.car?.driving){
-   driveStep(this.car,dt,{throttle:key('KeyW')+key('ArrowUp')-key('KeyS')-key('ArrowDown'),steer:key('KeyD')+key('ArrowRight')-key('KeyA')-key('ArrowLeft')},this.place);
+   stepCar({throttle:key('KeyW')+key('ArrowUp')-key('KeyS')-key('ArrowDown'),steer:key('KeyD')+key('ArrowRight')-key('KeyA')-key('ArrowLeft')});
    this.pos=[...this.car.p];this.facing=this.car.yaw;
    const target=this.car.yaw+Math.PI,delta=Math.atan2(Math.sin(target-this.yaw),Math.cos(target-this.yaw));
    this.yaw+=delta*Math.min(1,dt*4);return;
   }
+  if(this.car&&(Math.abs(this.car.speed||0)>.02||Math.abs(this.car.side||0)>.02||cars.length))stepCar({throttle:0,steer:0});
   let x=dx*Math.cos(this.yaw)+dz*Math.sin(this.yaw),z=-dx*Math.sin(this.yaw)+dz*Math.cos(this.yaw);
   // Acceleration and friction are time based, leaving a short stopping slide.
   let speed=5.4,accel=len?12:5.5;
@@ -143,10 +154,12 @@ export class Game{
   let speed=Math.min(1,Math.hypot(this.vel[0],this.vel[2])/5.4);
   for(const peer of this.network?.peers.values()||[]){
    if(peer.car)blocks.push(...shadow(peer.car.p,this.place,2.5,4.8),carModel(peer.car.p,peer.car.yaw));
-   if(!peer.car?.driving){blocks.push(...shadow(peer.pos,this.place));blocks.push(...turn(avatar(peer.pos,peer.colors||defaults,this.time*10,peer.speed,peer.accessories),peer.pos,peer.yaw));}
+   if(!peer.car?.driving){const team=this.football?.teamOf(peer.sid),colors=team==null?peer.colors||defaults:{...(peer.colors||defaults),torso:team===0?'#ef6a64':'#5b9df4'};blocks.push(...shadow(peer.pos,this.place));blocks.push(...turn(avatar(peer.pos,colors,this.time*10,peer.speed,peer.accessories),peer.pos,peer.yaw));}
   }
   if(this.place.dynamic&&this.network?.body)blocks.push(box(this.network.body.p,this.place.dynamic.s,this.place.dynamic.c,{shape:'bevel'}));
-  if(!this.car?.driving)blocks.push(...turn(avatar(this.pos,this.colors,this.time*10,speed,this.accessories),this.pos,this.facing));
+  if(this.football)blocks.push(...this.football.render());
+  const team=this.football?.teamOf(this.network?.sid),colors=team==null?this.colors:{...this.colors,torso:team===0?'#ef6a64':'#5b9df4'};
+  if(!this.car?.driving)blocks.push(...turn(avatar(this.pos,colors,this.time*10,speed,this.accessories),this.pos,this.facing));
   let d=this.distance,cp=Math.cos(this.pitch),eye=[x+Math.sin(this.yaw)*d*cp,y+1.65+Math.sin(this.pitch)*d,z+Math.cos(this.yaw)*d*cp];
   this.view={eye,target:[x,y+1.55,z],fov:58};
   this.renderer.draw(blocks,this.view);
@@ -162,5 +175,5 @@ export class Game{
   }
   document.getElementById('hp').textContent=this.hp;
  }
- frame(t){if(!this.running)return;let dt=Math.min(.04,(t-this.last)/1000);this.last=t;if(!this.paused)this.update(dt);this.network?.tick(dt,this);this.render();requestAnimationFrame(n=>this.frame(n));}
+ frame(t){if(!this.running)return;let dt=Math.min(.04,(t-this.last)/1000);this.last=t;if(!this.paused)this.update(dt);this.football?.update(dt);this.network?.tick(dt,this);this.render();requestAnimationFrame(n=>this.frame(n));}
 }
