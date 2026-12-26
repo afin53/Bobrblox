@@ -52,12 +52,12 @@ export class Game{
   const parts=this.place.parts||[];
   for(const axis of [0,2]){
    let p=[...this.pos];p[axis]+=this.vel[axis]*dt;
-   if(parts.some(b=>!b.damage&&this.overlaps(p,b)))this.vel[axis]=0;else this.pos=p;
+   if(parts.some(b=>!b.damage&&!b.decor&&this.overlaps(p,b)))this.vel[axis]=0;else this.pos=p;
   }
   let oldY=this.pos[1],ny=oldY+this.vel[1]*dt;this.grounded=false;
   if(ny<=0){ny=0;this.vel[1]=0;this.grounded=true;}
   for(const b of parts){
-   if(b.damage)continue;
+   if(b.damage||b.decor)continue;
    if(Math.abs(this.pos[0]-b.p[0])>=b.s[0]/2+.46||Math.abs(this.pos[2]-b.p[2])>=b.s[2]/2+.34)continue;
    let top=b.p[1]+b.s[1]/2,bot=b.p[1]-b.s[1]/2;
    if(this.vel[1]<=0&&oldY>=top-.04&&ny<=top){ny=top;this.vel[1]=0;this.grounded=true;}
@@ -77,18 +77,24 @@ export class Game{
    if(Math.abs(xx)>half||Math.abs(zz)>half)continue;
    blocks.push(box([xx,-.105,zz],[tile,.2,tile],((i+j)%2===0?ground.color:groundTint(ground.color,ground.grid))));
   }
+  // Layered clouds give the horizon depth.
+  for(const [cx,cy,cz] of [[-17,12,-24],[8,15,-27],[27,11,-8],[-28,14,8]]){
+   blocks.push(box([cx,cy,cz],[6,1,2.6],'#e4f2ff',{shape:'bevel'}),
+    box([cx-1,cy+.75,cz],[2.6,1.1,2.3],'#f3f8ff',{shape:'bevel'}),
+    box([cx+1.5,cy+.48,cz],[2, .8,2],'#eff7ff',{shape:'bevel'}));
+  }
   blocks.push(...(this.place.parts||[]));
   for(const n of this.npcs){
    let nx=n.base[0]+Math.sin(this.time*.65)*n.radius,nz=n.base[2]+Math.cos(this.time*.65)*n.radius*.5,p=[nx,n.base[1],nz];
    blocks.push(box([nx,.015,nz],[1.5,.015,1.1],'#536e59'));
-   blocks.push(...turn(avatar(p,{...defaults,torso:n.color},this.time*5,.5),p,Math.atan2(Math.cos(this.time*.65),-Math.sin(this.time*.65)*.5)));
+   blocks.push(...turn(avatar(p,{...defaults,torso:n.color},this.time*5,.5,n.accessories||{}),p,Math.atan2(Math.cos(this.time*.65),-Math.sin(this.time*.65)*.5)));
   }
   blocks.push(box([x,y+.018,z],[1.65,.018,1.12],'#526b57'));
   let speed=Math.min(1,Math.hypot(this.vel[0],this.vel[2])/5.4);
   for(const peer of this.network?.peers.values()||[]){
    blocks.push(...turn(avatar(peer.pos,peer.colors||defaults,this.time*10,peer.speed,peer.accessories),peer.pos,peer.yaw));
   }
-  if(this.place.dynamic&&this.network?.body)blocks.push(box(this.network.body.p,this.place.dynamic.s,this.place.dynamic.c));
+  if(this.place.dynamic&&this.network?.body)blocks.push(box(this.network.body.p,this.place.dynamic.s,this.place.dynamic.c,{shape:'bevel'}));
   blocks.push(...turn(avatar(this.pos,this.colors,this.time*10,speed,this.accessories),this.pos,this.facing));
   let d=this.distance,cp=Math.cos(this.pitch),eye=[x+Math.sin(this.yaw)*d*cp,y+1.65+Math.sin(this.pitch)*d,z+Math.cos(this.yaw)*d*cp];
   this.view={eye,target:[x,y+1.55,z],fov:58};

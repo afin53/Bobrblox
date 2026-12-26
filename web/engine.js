@@ -3,9 +3,51 @@ export const defaults = {head:'#f6c945',torso:'#5b9df4',leftArm:'#f6c945',rightA
 const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,n)=>a.map(v=>v*n), dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], norm=a=>mul(a,1/(Math.hypot(...a)||1));
 const faces=[[[0,3,2,1],[0,0,-1]],[[4,5,6,7],[0,0,1]],[[0,4,7,3],[-1,0,0]],[[1,2,6,5],[1,0,0]],[[3,7,6,2],[0,1,0]],[[0,1,5,4],[0,-1,0]]];
 const prismFaces=[[[0,2,1],[0,0,-1]],[[3,4,5],[0,0,1]],[[0,3,5,2],norm([-1,.5,0])],[[1,2,5,4],norm([1,.5,0])],[[0,1,4,3],[0,-1,0]]];
-function localVerts(sx,sy,sz,shape){
- return shape==='prism'?[[-sx,-sy,-sz],[sx,-sy,-sz],[0,sy,-sz],[-sx,-sy,sz],[sx,-sy,sz],[0,sy,sz]]:
- [[-sx,-sy,-sz],[sx,-sy,-sz],[sx,sy,-sz],[-sx,sy,-sz],[-sx,-sy,sz],[sx,-sy,sz],[sx,sy,sz],[-sx,sy,sz]];
+const meshCache=new Map();
+function meshFor(sx,sy,sz,shape){
+ const key=[sx,sy,sz,shape].join(':');if(meshCache.has(key))return meshCache.get(key);
+ const half=[sx,sy,sz];let verts=[],polys=[];
+ if(shape==='bevel'){
+  const r=Math.min(...half)*.24,ids=new Map();
+  const id=(signs,axis)=>ids.get(signs.join(',')+':'+axis);
+  for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){
+   const signs=[x,y,z];
+   for(let axis=0;axis<3;axis++){
+    ids.set(signs.join(',')+':'+axis,verts.length);
+    verts.push(half.map((h,i)=>signs[i]*(h-(i===axis?0:r))));
+   }
+  }
+  for(let a=0;a<3;a++)for(const sign of [-1,1]){
+   const b=(a+1)%3,c=(a+2)%3,poly=[],n=[0,0,0];n[a]=sign;
+   for(const [sb,sc] of [[-1,-1],[1,-1],[1,1],[-1,1]]){
+    let v=[0,0,0];v[a]=sign;v[b]=sb;v[c]=sc;poly.push(id(v,a));
+   }polys.push([poly,n]);
+  }
+  for(let a=0;a<3;a++)for(let b=a+1;b<3;b++)for(const sa of [-1,1])for(const sb of [-1,1]){
+   const c=3-a-b,v=[0,0,0],w=[0,0,0],n=[0,0,0];
+   v[a]=w[a]=sa;v[b]=w[b]=sb;v[c]=-1;w[c]=1;n[a]=sa;n[b]=sb;
+   polys.push([[id(v,a),id(w,a),id(w,b),id(v,b)],norm(n)]);
+  }
+  for(const x of [-1,1])for(const y of [-1,1])for(const z of [-1,1]){
+   const v=[x,y,z];polys.push([[id(v,0),id(v,1),id(v,2)],norm(v)]);
+  }
+ }else if(shape==='round'){
+  const count=16;
+  for(const y of [-sy,sy])for(let i=0;i<count;i++){
+   let a=i*2*Math.PI/count;verts.push([sx*Math.cos(a),y,sz*Math.sin(a)]);
+  }
+  polys.push([Array.from({length:count},(_,i)=>i),[0,-1,0]],
+   [Array.from({length:count},(_,i)=>i+count),[0,1,0]]);
+  for(let i=0;i<count;i++){
+   let j=(i+1)%count,a=(i+.5)*2*Math.PI/count;
+   polys.push([[i,j,j+count,i+count],norm([Math.cos(a)/(sx||1),0,Math.sin(a)/(sz||1)])]);
+  }
+ }else{
+  verts=shape==='prism'?[[-sx,-sy,-sz],[sx,-sy,-sz],[0,sy,-sz],[-sx,-sy,sz],[sx,-sy,sz],[0,sy,sz]]:
+   [[-sx,-sy,-sz],[sx,-sy,-sz],[sx,sy,-sz],[-sx,sy,-sz],[-sx,-sy,sz],[sx,-sy,sz],[sx,sy,sz],[-sx,sy,sz]];
+  polys=shape==='prism'?prismFaces:faces;
+ }
+ const mesh={verts,polys};meshCache.set(key,mesh);return mesh;
 }
 const light=norm([-.6,1,.7]);
 function shade(hex,k){
@@ -42,10 +84,10 @@ class CanvasRenderer {
   for(const b of boxes){
    const [x,y,z]=b.p,[sx,sy,sz]=b.s.map(v=>v/2),a=b.rx||0,co=Math.cos(a),si=Math.sin(a),ry=b.ry||0,cy=Math.cos(ry),ss=Math.sin(ry);
    const rot=v=>{let yy=v[1]*co-v[2]*si,zz=v[1]*si+v[2]*co;return [v[0]*cy+zz*ss,yy,-v[0]*ss+zz*cy];};
-   const verts=localVerts(sx,sy,sz,b.shape).map(v=>add([x,y,z],rot(v)));
+   const mesh=meshFor(sx,sy,sz,b.shape),verts=mesh.verts.map(v=>add([x,y,z],rot(v)));
    const pv=verts.map(project);
    let rgb=this.cache.get(b.c);if(!rgb){let n=parseInt(b.c.slice(1),16);rgb=[n>>16,(n>>8)&255,n&255];this.cache.set(b.c,rgb);}
-   for(const [ids,n0] of (b.shape==='prism'?prismFaces:faces)){
+   for(const [ids,n0] of mesh.polys){
     let n=rot(n0),center=mul(ids.map(i=>verts[i]).reduce(add,[0,0,0]),1/ids.length);
     if(dot(n,sub(eye,center))<=0||ids.some(i=>pv[i][2]<.15))continue;
     let k=.62+.38*Math.max(0,dot(n,light)),r=Math.round(rgb[0]*k),g=Math.round(rgb[1]*k),bl=Math.round(rgb[2]*k),color=(255<<24)|(bl<<16)|(g<<8)|r;
@@ -61,25 +103,30 @@ export function avatar(pos,colors=defaults,phase=0,amount=0,accessories={}){
  const part=(dx,dy,dz,s,c,rx=0,shape)=>box([x+dx,y+dy,z+dz],s,c,{rx,shape});
  const triangle=!!accessories.triangle;
  const parts=[
- triangle?part(0,2.7,0,[1.24,1.16,.82],colors.head,0,'prism'):part(0,2.65,0,[.84,.78,.78],colors.head),
- part(0,1.83,0,[1.02,.94,.52],colors.torso),
- part(-.77,1.83,0,[.46,.94,.5],colors.leftArm,swing),
- part(.77,1.83,0,[.46,.94,.5],colors.rightArm,-swing),
- part(-.26,.72,0,[.49,1.42,.52],colors.leftLeg,-swing),
- part(.26,.72,0,[.49,1.42,.52],colors.rightLeg,swing),
+ triangle?part(0,2.7,0,[1.24,1.16,.82],colors.head,0,'prism'):part(0,2.65,0,[.84,.78,.78],colors.head,0,'bevel'),
+ part(0,1.83,0,[1.02,.94,.52],colors.torso,0,'bevel'),
+ part(-.77,1.83,0,[.46,.94,.5],colors.leftArm,swing,'bevel'),
+ part(.77,1.83,0,[.46,.94,.5],colors.rightArm,-swing,'bevel'),
+ part(-.26,.72,0,[.49,1.42,.52],colors.leftLeg,-swing,'bevel'),
+ part(.26,.72,0,[.49,1.42,.52],colors.rightLeg,swing,'bevel'),
  part(-.13,2.73,triangle ? .417 : .397,[.075,.11,.025],'#263044'),
  part(.13,2.73,triangle ? .417 : .397,[.075,.11,.025],'#263044'),
- part(0,2.52,triangle ? .418 : .398,[.2,.045,.025],'#263044')
+ part(0,2.52,triangle ? .418 : .398,[.2,.045,.025],'#263044'),
+ part(-.23,1.99,.269,[.19,.045,.025],'#d5e7f8'),
+ part(-.23,1.86,.269,[.19,.045,.025],'#d5e7f8'),
+ part(-.305,1.925,.269,[.045,.12,.025],'#d5e7f8'),
+ part(-.155,1.925,.269,[.045,.12,.025],'#d5e7f8')
  ];
  if(accessories.cap){
   let top=triangle?3.21:3.04;
-  parts.push(part(0,top+.13,0,[.9,.28,.84],'#ef6a64'),
-   part(0,top+.31,0,[.68,.13,.65],'#ff9854'),
-   part(0,top+.015,.5,[.8,.09,.48],'#ef6a64'));
+  parts.push(part(0,top+.14,0,[.96,.28,.92],'#ef6a64',0,'round'),
+   part(0,top+.30,0,[.72,.13,.70],'#ff9854',0,'round'),
+   part(0,top+.38,0,[.17,.07,.17],'#f6c945',0,'round'),
+   part(0,top+.025,.48,[.83,.09,.58],'#ef6a64',0,'round'));
  }
  return parts;
 }
-export function stud(p,c,size=.3){return box(p,[size,.12,size],c);}
+export function stud(p,c,size=.3){return box(p,[size,.12,size],c,{shape:'round'});}
 
 export function turn(parts,origin,yaw){const c=Math.cos(yaw),s=Math.sin(yaw);return parts.map(b=>{let x=b.p[0]-origin[0],z=b.p[2]-origin[2];return {...b,p:[origin[0]+x*c+z*s,b.p[1],origin[2]-x*s+z*c],ry:yaw};});}
 
@@ -123,9 +170,9 @@ class GLRenderer {
   for(const b of boxes){
    const [x,y,z]=b.p,[sx,sy,sz]=b.s.map(v=>v/2),a=b.rx||0,co=Math.cos(a),si=Math.sin(a),ry=b.ry||0,cy=Math.cos(ry),ss=Math.sin(ry);
    const rot=v=>{let yy=v[1]*co-v[2]*si,zz=v[1]*si+v[2]*co;return [v[0]*cy+zz*ss,yy,-v[0]*ss+zz*cy];};
-   const verts=localVerts(sx,sy,sz,b.shape).map(v=>add([x,y,z],rot(v)));
+   const mesh=meshFor(sx,sy,sz,b.shape),verts=mesh.verts.map(v=>add([x,y,z],rot(v)));
    let rgb=this.cache.get(b.c);if(!rgb){let n=parseInt(b.c.slice(1),16);rgb=[n>>16,(n>>8)&255,n&255].map(v=>v/255);this.cache.set(b.c,rgb);}
-   for(const [ids,n0] of (b.shape==='prism'?prismFaces:faces)){
+   for(const [ids,n0] of mesh.polys){
     let n=rot(n0),center=mul(ids.map(i=>verts[i]).reduce(add,[0,0,0]),1/ids.length);
     if(dot(n,sub(eye,center))<=0)continue;
     let k=.62+.38*Math.max(0,dot(n,light)),color=rgb.map(v=>Math.min(1,v*k));

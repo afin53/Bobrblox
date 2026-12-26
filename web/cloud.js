@@ -150,14 +150,14 @@ export function stepBody(b,dt,size,parts=[]){
  b.v[1]-=20*dt;
  for(const axis of [0,2]){
   const old=b.p[axis];b.p[axis]+=b.v[axis]*dt;
-  if(parts.some(o=>!o.damage&&o.p.every((v,i)=>Math.abs(b.p[i]-v)<half[i]+o.s[i]/2))){
+  if(parts.some(o=>!o.damage&&!o.decor&&o.p.every((v,i)=>Math.abs(b.p[i]-v)<half[i]+o.s[i]/2))){
    b.p[axis]=old;b.v[axis]*=-.55;
   }
  }
  const oldY=b.p[1];b.p[1]+=b.v[1]*dt;
  let floor=half[1];
  for(const o of parts){
-  if(o.damage||Math.abs(b.p[0]-o.p[0])>=half[0]+o.s[0]/2||Math.abs(b.p[2]-o.p[2])>=half[2]+o.s[2]/2)continue;
+  if(o.damage||o.decor||Math.abs(b.p[0]-o.p[0])>=half[0]+o.s[0]/2||Math.abs(b.p[2]-o.p[2])>=half[2]+o.s[2]/2)continue;
   const top=o.p[1]+o.s[1]/2+half[1],bottom=o.p[1]-o.s[1]/2-half[1];
   if(b.v[1]<=0&&oldY>=top-.03&&b.p[1]<=top)floor=Math.max(floor,top);
   else if(b.v[1]>0&&oldY<=bottom+.03&&b.p[1]>=bottom){b.p[1]=bottom;b.v[1]*=-.5;}
