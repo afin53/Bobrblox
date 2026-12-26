@@ -1,6 +1,6 @@
-export const palette = ['#f6c945','#ef6a64','#ff9854','#4dc8aa','#5b9df4','#9279e8','#f4f1df','#34435a'];
-export const defaults = {head:'#f6c945',torso:'#5b9df4',leftArm:'#f6c945',rightArm:'#f6c945',leftLeg:'#34435a',rightLeg:'#34435a'};
-export const accessoryNames={cap:'Кепочка',triangle:'Голова трикутник',crown:'Корона',headphones:'Навушники',halo:'Німб',backpack:'Рюкзак',wings:'Крила',scarf:'Шарф',visor:'Візор',antenna:'Антена',foxEars:'Лисячі вуха',horns:'Кристалічні роги',shades:'Окуляри',armor:'Наплічники',tail:'Лисячий хвіст',bot:'Робот-рюкзак'};
+export const palette = ['#f6c945','#ef6a64','#ff9854','#4dc8aa','#5b9df4','#9279e8','#f4f1df','#34435a','#53372d','#a66b43','#e9c88b','#e8dbea'];
+export const defaults = {head:'#f6c945',torso:'#5b9df4',leftArm:'#f6c945',rightArm:'#f6c945',leftLeg:'#34435a',rightLeg:'#34435a',hair:'#53372d'};
+export const accessoryNames={cap:'Кепочка',triangle:'Голова трикутник',crown:'Корона',headphones:'Навушники',halo:'Німб',backpack:'Рюкзак',wings:'Крила',scarf:'Шарф',visor:'Візор',antenna:'Антена',foxEars:'Лисячі вуха',horns:'Кристалічні роги',shades:'Окуляри',armor:'Наплічники',tail:'Лисячий хвіст',bot:'Робот-рюкзак',hairShort:'Коротке волосся',hairSpiky:'Їжачок',hairLong:'Довге волосся',hairCurly:'Кучері'};
 const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,n)=>a.map(v=>v*n), dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], norm=a=>mul(a,1/(Math.hypot(...a)||1));
 const faces=[[[0,3,2,1],[0,0,-1]],[[4,5,6,7],[0,0,1]],[[0,4,7,3],[-1,0,0]],[[1,2,6,5],[1,0,0]],[[3,7,6,2],[0,1,0]],[[0,1,5,4],[0,-1,0]]];
 const prismFaces=[[[0,2,1],[0,0,-1]],[[3,4,5],[0,0,1]],[[0,3,5,2],norm([-1,.5,0])],[[1,2,5,4],norm([1,.5,0])],[[0,1,4,3],[0,-1,0]]];
@@ -187,6 +187,16 @@ export function avatar(pos,colors=defaults,phase=0,amount=0,accessories={},sit=0
    part(0,1.95,-.74,[.57,.43,.18],metal,0,'bevel'));
   for(const d of [-1,1])parts.push(part(d*.15,1.99,-.84,[.12,.14,.07],'#4dc8aa',0,'round'));
   parts.push(part(0,1.61,-.74,[.38,.12,.17],violet,0,'bevel'));
+ }
+ const hair=colors.hair||'#53372d',ht=triangle?3.23:3.03;
+ if(accessories.hairShort||accessories.hairSpiky||accessories.hairLong||accessories.hairCurly){
+  parts.push(part(0,ht,0,[.88,.24,.82],hair,0,'bevel'),
+   part(0,ht-.18,-.35,[.83,.37,.2],hair,0,'bevel'));
+  for(const d of [-1,1])parts.push(part(d*.4,ht-.17,0,[.13,.33,.62],hair,0,'bevel'));
+  if(accessories.hairSpiky)for(let i=0;i<5;i++)parts.push(part((i-2)*.17,ht+.22,(i%2)*.18,[.19,.43,.22],hair,0,'prism'));
+  if(accessories.hairLong)for(const d of [-1,1])parts.push(part(d*.33,ht-.51,-.36,[.25,.68,.24],hair,0,'bevel'));
+  if(accessories.hairCurly)for(let i=0;i<6;i++)parts.push(part((i%3-1)*.27,ht+.13,Math.floor(i/3)*.34-.17,[.32,.3,.32],hair,0,'bevel'));
+  if(accessories.hairShort)for(let i=0;i<3;i++)parts.push(part((i-1)*.26,ht-.1,.39,[.27,.18,.15],hair,0,'bevel'));
  }
  if(sit>0){
   const t=Math.max(0,Math.min(1,sit)),drop=.58*t;

@@ -16,10 +16,16 @@ export function setupChat(game,cloud){
   if(!game.running||e.target?.matches?.('input,textarea'))return;
   if(e.code==='KeyT'||e.code==='Enter'){e.preventDefault();open();}
  });
- $('#chatForm').onsubmit=e=>{
+ $('#chatForm').onsubmit=async e=>{
   e.preventDefault();const text=input.value.trim();if(!text)return;
-  if(cloud.chat(text)){input.value='';$('#chatHint').textContent='';}
-  else $('#chatHint').textContent=cloud.ready?'Зачекай секунду перед наступним повідомленням.':'Чат доступний після підключення до плейсу.';
+  const hint=$('#chatHint');hint.textContent='Перевірка…';
+  try{
+   const result=await cloud.chat(text);
+   if(result?.status==='ok'){input.value='';hint.textContent='';}
+   else if(result?.status==='warning'){input.value='';hint.textContent='Повідомлення заблоковано. Попередження 1/2. Наступне порушення — бан на 7 днів.';}
+   else if(result?.status==='banned'){input.value='';hint.textContent='Акаунт заблоковано на 7 днів.';}
+   else hint.textContent=result?.status==='rate'?'Зачекай секунду.':'Чат зараз недоступний.';
+  }catch{hint.textContent='Не вдалося надіслати повідомлення.';}
  };
  return {
   start(){log.replaceChildren();input.value='';$('#chatHint').textContent='';toggle.hidden=false;close();},

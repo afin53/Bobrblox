@@ -1,6 +1,6 @@
 import {hasProfanity} from './profanity.js';
 // GitHub Pages demo storage. Accounts exist only in this browser.
-const defaults={head:'#f6c945',torso:'#5b9df4',leftArm:'#f6c945',rightArm:'#f6c945',leftLeg:'#34435a',rightLeg:'#34435a'};
+const defaults={head:'#f6c945',torso:'#5b9df4',leftArm:'#f6c945',rightArm:'#f6c945',leftLeg:'#34435a',rightLeg:'#34435a',hair:'#53372d'};
 const read=()=>{try{return JSON.parse(localStorage.getItem('boplox.demoUsers')||'{}');}catch{return {};}};
 const write=u=>localStorage.setItem('boplox.demoUsers',JSON.stringify(u));
 const visible=u=>u?{username:u.username,colors:u.colors}:null;

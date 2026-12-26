@@ -15,7 +15,11 @@ class Channel{
  presenceState(){return Object.fromEntries([...(topics.get(this.topic)||[])].filter(c=>c.data).map(c=>[c.key,[c.data]]));}
  async send(msg){for(const c of topics.get(this.topic)||[])if(c!==this||this.opts.config.broadcast?.self)queueMicrotask(()=>c.fire('broadcast',msg.event,{payload:structuredClone(msg.payload)}));return 'ok';}
 }
-const client={channel:(t,o)=>new Channel(t,o),async removeChannel(c){topics.get(c.topic)?.delete(c);notify(c.topic);}};
+const messages=[];
+const client={async rpc(name,args){
+ if(name==='boplox_chat_submit'){messages.push({id:String(messages.length),name:'Alice',text:args.p_text});return {data:{status:'ok'}};}
+ return {data:null};
+},from(){return {select(){return this;},eq(){return this;},order(){return this;},async limit(){return {data:[...messages].reverse()};}};},channel:(t,o)=>new Channel(t,o),async removeChannel(c){topics.get(c.topic)?.delete(c);notify(c.topic);}};
 const a=new Cloud(client),b=new Cloud(client);a.sid='a';b.sid='b';a.joined=1;b.joined=2;
 const profile=name=>({username:name,colors:{},accessories:{cap:true}});
 await a.connect(profile('Alice'));await b.connect(profile('Bob'));await flush();
@@ -25,9 +29,8 @@ await a.enter('network',profile('Alice'));a.initBody(body);await flush();
 await b.enter('network',profile('Bob'));b.initBody(body);await flush();
 assert.equal(a.host,'a');assert.equal(b.host,'a');assert.equal(b.owner,'a');
 let received=null;b.onChat=m=>received=m;
-assert.equal(a.chat('Привіт!'),true);await flush();
+assert.equal((await a.chat('Привіт!')).status,'ok');await b.pollChat();
 assert.deepEqual(received,{name:'Alice',text:'Привіт!'});
-assert.equal(a.chat('Повтор'),false);
 const game=p=>({pos:p,facing:0,vel:[0,0,0],place:{parts:[]}});
 a.tick(.1,game([0,0,5]));b.tick(.1,game([0,0,4]));await flush();
 assert(a.peers.has('b'));assert(b.peers.has('a'));

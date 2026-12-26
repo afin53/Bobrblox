@@ -50,7 +50,7 @@ function render(){
  }else if(page==='studio'){
  html=studioHTML(localMaps);
  }else if(page==='avatar'){
- html=`<h1 class="pageTitle">Аватар</h1><p class="pageIntro">Налаштуй кольори частин свого R6-персонажа.</p><div class="avatarLayout"><div class="avatarPreview"><canvas data-art="avatar"></canvas></div><section class="panel"><h2>Кольори персонажа</h2>${Object.entries({head:'Голова',torso:'Тулуб',leftArm:'Ліва рука',rightArm:'Права рука',leftLeg:'Ліва нога',rightLeg:'Права нога'}).map(([k,l])=>`<div class="colorRow"><b>${l}</b><div class="swatches">${palette.map(c=>`<button class="swatch ${colors[k]===c?'selected':''}" style="background:${c}" data-part="${k}" data-color="${c}" aria-label="${l}: ${c}" aria-pressed="${colors[k]===c}"></button>`).join('')}</div></div>`).join('')}<h2 class="accessoryTitle">Аксесуари</h2><div class="accessories">${Object.entries(accessoryNames).map(([k,l])=>`<button class="secondary ${accessories[k]?'chosen':''}" data-accessory="${k}" aria-pressed="${!!accessories[k]}">${l}</button>`).join('')}</div><button id="resetColors" class="secondary">Скинути кольори</button></section></div>`;
+ html=`<h1 class="pageTitle">Аватар</h1><p class="pageIntro">Налаштуй кольори частин свого R6-персонажа.</p><div class="avatarLayout"><div class="avatarPreview"><canvas data-art="avatar"></canvas></div><section class="panel"><h2>Кольори персонажа</h2>${Object.entries({head:'Голова',torso:'Тулуб',leftArm:'Ліва рука',rightArm:'Права рука',leftLeg:'Ліва нога',rightLeg:'Права нога',hair:'Колір волосся'}).map(([k,l])=>`<div class="colorRow"><b>${l}</b><div class="swatches">${palette.map(c=>`<button class="swatch ${colors[k]===c?'selected':''}" style="background:${c}" data-part="${k}" data-color="${c}" aria-label="${l}: ${c}" aria-pressed="${colors[k]===c}"></button>`).join('')}</div></div>`).join('')}<h2 class="accessoryTitle">Аксесуари</h2><div class="accessories">${Object.entries(accessoryNames).map(([k,l])=>`<button class="secondary ${accessories[k]?'chosen':''}" data-accessory="${k}" aria-pressed="${!!accessories[k]}">${l}</button>`).join('')}</div><button id="resetColors" class="secondary">Скинути кольори</button></section></div>`;
  }
  $('#main').innerHTML=html;icons($('#main'));drawArt();if(page==='studio')bindStudio(localMaps,updateStudio,cloud.client);updateNetworkUI();
 }
@@ -82,7 +82,7 @@ $('#main').onclick=async e=>{
  }
  if(b.dataset.go)go(b.dataset.go);
  if(b.dataset.play)await launch(b.dataset.play);
- if(b.dataset.accessory){let k=b.dataset.accessory;accessories[k]=!accessories[k];if(accessories[k]&&['cap','crown','headphones','foxEars','horns'].includes(k))for(const other of ['cap','crown','headphones','foxEars','horns'])if(other!==k)accessories[other]=false;if(accessories[k]&&['visor','shades'].includes(k))accessories[k==='visor'?'shades':'visor']=false;if(accessories[k]&&['backpack','bot'].includes(k))accessories[k==='backpack'?'bot':'backpack']=false;await saveColors();render();}
+ if(b.dataset.accessory){let k=b.dataset.accessory;accessories[k]=!accessories[k];if(accessories[k]&&['cap','crown','headphones','foxEars','horns'].includes(k))for(const other of ['cap','crown','headphones','foxEars','horns'])if(other!==k)accessories[other]=false;if(accessories[k]&&['hairShort','hairSpiky','hairLong','hairCurly'].includes(k))for(const h of ['hairShort','hairSpiky','hairLong','hairCurly'])if(h!==k)accessories[h]=false;if(accessories[k]&&['visor','shades'].includes(k))accessories[k==='visor'?'shades':'visor']=false;if(accessories[k]&&['backpack','bot'].includes(k))accessories[k==='backpack'?'bot':'backpack']=false;await saveColors();render();}
  if(b.dataset.part){colors[b.dataset.part]=b.dataset.color;await saveColors();render();}
  if(b.id==='resetColors'){colors={...defaults};await saveColors();render();}
 };
@@ -96,12 +96,22 @@ async function saveColors(){
 }
 const game=new Game($('#gameCanvas'));game.network=cloud;setupTouch(game);
 const chat=setupChat(game,cloud);
+let handlingBan=false;
+cloud.onBan=async until=>{
+ if(handlingBan)return;handlingBan=true;
+ if(game.running)$('#leave').click();
+ try{await cloud.logout();}catch{}
+ user=null;accessories={};accountUI();render();
+ alert('Доступ заблоковано до '+new Date(until).toLocaleString('uk-UA')+'.');
+ handlingBan=false;
+};
 let launching=false;
 async function launch(id){
  const p=places.find(x=>x.id===id);if(!p||launching)return;
  if(configured&&!user){pendingPlace=id;authMode('login');$('#auth').showModal();return;}
  launching=true;
  try{
+  if(configured&&!p.local)await cloud.ensureAccess();
   const world=p.community?await communityWorld(cloud.client,p.uuid):p.local?createLocalPlace(p):(await import(p.module)).createPlace();
   $('#gameCanvas').hidden=false;$('#gameHud').hidden=false;$('#gameTitle').textContent=p.name;$('#gameHelp').textContent=world.pulse?'Клік — імпульс · V — захопити мишу · WASD — рух · T — чат':world.football?'WASD — рух · F — удар по м’ячу · T — чат':world.drive?'E — сісти / вийти · WASD — керування · T — чат':world.dynamic?'Клік по помаранчевому блоку — передати володіння й штовхнути · WASD — рух':'WASD — рух · Space — стрибок · V — захопити мишу';$('#pause').hidden=true;
   if(!p.local)await cloud.enter(id,user,world.dynamic);if(!p.local&&user)recordPlay(cloud.client,id);
@@ -186,7 +196,7 @@ async function init(){
   const out=await api('places');places=out.places;updateStudio(localMaps);
   const u=configured?await cloud.init():(await api('session')).user;
   if(u)acceptUser(u);else refreshCommunity();
- }catch(e){console.warn(e.message);if(!places.length){$('#main').innerHTML='<div class="empty">Не вдалося завантажити плейси.</div>';return;}}
+ }catch(e){if(e.banned){await cloud.logout();alert(e.message);}console.warn(e.message);if(!places.length){$('#main').innerHTML='<div class="empty">Не вдалося завантажити плейси.</div>';return;}}
  render();
 }
 init();

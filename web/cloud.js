@@ -1,3 +1,4 @@
+import {access,deviceId,banMessage} from './moderation.js';
 import {filterText,hasProfanity} from './profanity.js';
 import {SUPABASE_URL,SUPABASE_KEY} from './supabase-config.js';
 import {createClient} from './vendor/supabase.js';
@@ -14,7 +15,12 @@ export class Cloud {
  async init(){
   if(!this.client)return null;
   const {data,error}=await this.client.auth.getSession();if(error)throw error;
-  return data.session?this.profile():null;
+  if(!data.session)return null;
+  try{await this.ensureAccess();}catch(e){await this.client.auth.signOut();throw e;}return this.profile();
+ }
+ async ensureAccess(){
+  const until=await access(this.client);
+  if(until){const e=Error(banMessage(until));e.banned=until;throw e;}
  }
  async profile(){
   const {data,error}=await this.client.from('boplox_profiles').select('username,colors,accessories').single();
@@ -37,6 +43,7 @@ export class Cloud {
   }
   if(result.error)throw result.error;
   if(!result.data.session)return {confirm:true};
+  try{await this.ensureAccess();}catch(e){await auth.signOut();throw e;}
   return {user:await this.profile()};
  }
  async save(colors,accessories){
@@ -97,10 +104,6 @@ export class Cloud {
    if(car&&old?.car){car.p=[...old.car.p];car.yaw=old.car.yaw;}
    this.peers.set(p.sid,{...m,car,carTarget,colors:cleanColors(m.colors),accessories:cleanAccessories(m.accessories),target:p.p,pos:old?.pos||[...p.p],yaw:old?.yaw??p.yaw,targetYaw:p.yaw,sitTarget:Math.max(0,Math.min(1,Number(p.sit)||0)),sitPose:old?.sitPose||0,speed:Math.max(0,Math.min(1,Number(p.speed)||0))});
   });
-  ch.on('broadcast',{event:'chat'},({payload:p})=>{
-   if(this.room!==ch||!p||p.sid===this.sid||!this.members?.has(p.sid)||typeof p.text!=='string')return;
-   const text=filterText(p.text.trim().slice(0,160));if(text)this.onChat?.({name:filterText(this.members.get(p.sid).name||'Player'),text});
-  });
   ch.on('broadcast',{event:'impact'},({payload:p})=>{
    if(this.room!==ch||!p||p.to!==this.sid||!this.members?.has(p.sid)||!Array.isArray(p.impulse)||p.impulse.length!==2||!p.impulse.every(n=>Number.isFinite(n)&&Math.abs(n)<=15))return;
    const now=Date.now();if(now-(this.impactTimes.get(p.sid)||0)<250)return;
@@ -153,17 +156,36 @@ export class Cloud {
   if(this.host===this.sid)this.grant(this.sid,{p:this.body.p,v:impulse});
   else this.send(this.room,'claim',{sid:this.sid,pos,impulse});
  }
- chat(text){
-  text=filterText(String(text).trim().slice(0,160));
-  const now=Date.now();
-  if(!text||now-(this.lastChat||0)<1000)return false;
-  if(!this.room||!this.ready)return false;
-  this.lastChat=now;this.send(this.room,'chat',{sid:this.sid,text});
-  this.onChat?.({name:this.profileData?.username||'Ти',text});return true;
+ async chat(text){
+  text=String(text).trim().slice(0,160);
+  if(!text||!this.room||!this.ready)return {status:'offline'};
+  const {data,error}=await this.client.rpc('boplox_chat_submit',{p_room:'boplox:room:'+this.placeId,p_text:text,p_device:deviceId()});
+  if(error)return {status:'error'};
+  if(data.status==='banned')this.onBan?.(data.until);
+  if(data.status==='ok')this.pollAt=0;
+  return data;
+ }
+ async pollChat(){
+  const room=this.room,id=this.placeId;if(!room||!this.ready||!id||this.polling)return;
+  this.polling=true;
+  try{
+   const {data,error}=await this.client.from('boplox_chat_messages').select('id,name,text').eq('room','boplox:room:'+id).order('created_at',{ascending:false}).limit(40);
+   if(error||this.room!==room)return;
+   this.chatSeen ||= new Set();
+   for(const row of data.reverse())if(!this.chatSeen.has(row.id)){
+    this.chatSeen.add(row.id);this.onChat?.({name:filterText(row.name),text:filterText(row.text)});
+   }
+   if(this.chatSeen.size>400)this.chatSeen=new Set([...this.chatSeen].slice(-200));
+  }finally{this.polling=false;}
  }
  sendImpact(sid,impulse){if(this.room&&this.ready&&this.members?.has(sid))this.send(this.room,'impact',{sid:this.sid,to:sid,impulse});}
  tick(dt,game){
   this.localPos=game.pos;
+  if(this.room&&this.ready){
+   const now=Date.now();
+   if(now>=(this.pollAt||0)){this.pollAt=now+2000;this.pollChat().catch(()=>{});}
+   if(now>=(this.accessAt||0)){this.accessAt=now+30000;access(this.client).then(until=>{if(until&&this.room)this.onBan?.(until);}).catch(()=>{});}
+  }
   for(const peer of this.peers.values()){
    const k=1-Math.exp(-dt*12);peer.pos=peer.pos.map((v,i)=>v+(peer.target[i]-v)*k);
    peer.sitPose+=(peer.sitTarget-peer.sitPose)*k;
@@ -181,7 +203,7 @@ export class Cloud {
   if(this.initial&&this.body&&this.owner===this.sid)this.send(this.room,'body',{sid:this.sid,epoch:this.epoch,...this.body});
  }
  async exit(){
-  const ch=this.room;this.room=null;this.ready=false;this.footballReady=false;this.peers.clear();this.carImpacts=[];this.impactTimes.clear();this.members=new Map();this.owner=null;this.host=null;this.body=null;this.initial=null;this.placeId=null;
+  this.chatSeen=new Set();this.pollAt=0;this.accessAt=0;const ch=this.room;this.room=null;this.ready=false;this.footballReady=false;this.peers.clear();this.carImpacts=[];this.impactTimes.clear();this.members=new Map();this.owner=null;this.host=null;this.body=null;this.initial=null;this.placeId=null;
   if(ch)await this.client.removeChannel(ch);
   if(this.lobby)await this.lobby.track(this.presence());this.notify();
  }

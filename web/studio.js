@@ -18,10 +18,15 @@ export function validate(raw){
   if(!b||!Array.isArray(b.s)||b.s.length!==3||!b.s.every(n=>Number.isFinite(n)&&n>=.05&&n<=50))throw Error('Некоректний розмір частини.');
   return {p:vec(b.p,[0,0,0]),s:[...b.s],c:color(b.c,'#879cc6'),shape:shapes.includes(b.shape)?b.shape:'box',decor:!!b.decor,damage:!!b.damage};
  });
- const rules=(Array.isArray(raw.rules)?raw.rules:[]).slice(0,50).filter(r=>r&&['collect','checkpoint','teleport','sit'].includes(r.type)).map(r=>({
-  type:r.type,p:vec(r.p,[0,0,0]),to:vec(r.to,[0,0,0]),yaw:Number.isFinite(r.yaw)?r.yaw:0,radius:Math.max(.5,Math.min(5,Number(r.radius)||1.5))
+ const rules=(Array.isArray(raw.rules)?raw.rules:[]).slice(0,50).filter(r=>r&&['collect','checkpoint','teleport','sit','sound','message'].includes(r.type)).map(r=>({
+  type:r.type,p:vec(r.p,[0,0,0]),to:vec(r.to,[0,0,0]),sound:['click','chime','bell','pop','jump'].includes(r.sound)?r.sound:'chime',text:String(r.text||'').slice(0,120),yaw:Number.isFinite(r.yaw)?r.yaw:0,radius:Math.max(.5,Math.min(5,Number(r.radius)||1.5))
  }));
- return {name:raw.name.trim().slice(0,40),description:String(raw.description||'Карта Studio').slice(0,140),spawn:vec(raw.spawn,[0,0,8]),ground:color(raw.ground,'#83ad72'),parts,rules,thumbnail:image(raw.thumbnail)};
+ const baseplates=(Array.isArray(raw.baseplates)?raw.baseplates:[]).slice(0,12).filter(b=>b&&Array.isArray(b.size)&&b.size.length===2&&b.size.every(n=>Number.isFinite(n)&&n>=1&&n<=50)).map(b=>({p:vec(b.p,[0,0,0]),size:[...b.size],c:color(b.c,'#83ad72')}));
+ const clouds=Array.isArray(raw.clouds)?raw.clouds.slice(0,24).filter(Boolean).map(b=>({p:vec(b.p,[0,12,0]),scale:Math.max(.5,Math.min(4,Number(b.scale)||1)),c:color(b.c,'#e4f2ff')})):null;
+ const gui=raw.gui&&typeof raw.gui==='object'?{title:String(raw.gui.title||'').slice(0,50),text:String(raw.gui.text||'').slice(0,120),
+  buttons:(Array.isArray(raw.gui.buttons)?raw.gui.buttons:[]).slice(0,4).filter(b=>b&&['sound','teleport'].includes(b.type)).map(b=>({label:String(b.label||'Дія').slice(0,24),type:b.type,sound:['click','chime','bell','pop','jump'].includes(b.sound)?b.sound:'chime',to:vec(b.to,[0,0,0])}))}:null;
+ const viewDistance=Number.isFinite(raw.viewDistance)?Math.max(12,Math.min(100,raw.viewDistance)):null;
+ return {name:raw.name.trim().slice(0,40),description:String(raw.description||'Карта Studio').slice(0,140),spawn:vec(raw.spawn,[0,0,8]),ground:color(raw.ground,'#83ad72'),parts,rules,baseplates,clouds,gui,viewDistance,thumbnail:image(raw.thumbnail)};
 }
 export function loadStudio(){
  try{return JSON.parse(localStorage.getItem(KEY)||'[]').filter(x=>typeof x.id==='string'&&x.id.startsWith('local-')).map(x=>({...validate(x),id:x.id}));}catch{return [];}
@@ -29,21 +34,26 @@ export function loadStudio(){
 function persist(list){localStorage.setItem(KEY,JSON.stringify(list));}
 export function createLocalPlace(raw){
  const m=validate(raw),parts=m.parts.map(b=>({...b,p:[...b.p],s:[...b.s]}));
+ for(const b of m.baseplates)parts.push({p:[b.p[0],b.p[1]-.05,b.p[2]],s:[b.size[0],.1,b.size[1]],c:b.c,shape:'box'});
  const rules=m.rules.map(r=>({...r,used:false}));
  for(const r of rules)if(r.type==='collect')parts.push({p:[...r.p],s:[.55,.8,.55],c:'#f6c945',shape:'prism',decor:true,rule:r});
  let spawn=[...m.spawn],cool=0,count=0;
- return {spawn:[...spawn],seats:rules.filter(r=>r.type==='sit').map(r=>({p:r.p,yaw:r.yaw,radius:r.radius})),ground:{size:100,color:m.ground,grid:'#769f69'},parts,npcs:[],
+ return {spawn:[...spawn],clouds:m.clouds,gui:m.gui,viewDistance:m.viewDistance,seats:rules.filter(r=>r.type==='sit').map(r=>({p:r.p,yaw:r.yaw,radius:r.radius})),ground:{size:100,color:m.ground,grid:'#769f69'},parts,npcs:[],
   onUpdate(dt,g){
-   cool=Math.max(0,cool-dt);
+   cool=Math.max(0,cool-dt);let message='';
    for(const r of rules){
-    if(Math.hypot(g.pos[0]-r.p[0],g.pos[1]+.6-r.p[1],g.pos[2]-r.p[2])>r.radius)continue;
+    const near=Math.hypot(g.pos[0]-r.p[0],g.pos[1]+.6-r.p[1],g.pos[2]-r.p[2])<=r.radius;
+    if(!near){r.inside=false;continue;}
+    if(r.type==='sound'&&!r.inside)g.playSound?.(r.sound);
+    r.inside=true;
+    if(r.type==='message')message=r.text;
     if(r.type==='collect'&&!r.used){r.used=true;count++;const b=parts.find(b=>b.rule===r);if(b)b.hidden=true;}
     if(r.type==='checkpoint'){spawn=[...r.p];this.spawn=[...spawn];}
     if(r.type==='teleport'&&!cool){g.pos=[...r.to];g.vel=[0,0,0];cool=1;}
    }
    if(g.pos[1]<-10){g.pos=[...spawn];g.vel=[0,0,0];}
    const total=rules.filter(r=>r.type==='collect').length;
-   if(total)this.status='Предмети · '+count+' / '+total;
+   this.status=message||(total?'Предмети · '+count+' / '+total:'');
   }
  };
 }
@@ -51,7 +61,7 @@ const guide=`Координати p і spawn мають порядок [x,y,z], 
 export const masterPrompt=`Створи оригінальну карту Boplox Studio. Поверни лише валідний JSON без Markdown за прикладом:
 ${JSON.stringify(example,null,2)}
 ${guide}
-Не додавай HTML, JavaScript чи зовнішні посилання.`;
+Додатково підтримуються baseplates [{p:[x,y,z],size:[ширина,глибина],c:'#83ad72'}], clouds [{p:[x,y,z],scale:1,c:'#e4f2ff'}], viewDistance від 12 до 100. Правила sound і message мають p, radius та sound або text. Звуки click, chime, bell, pop, jump. gui має title, text і buttons [{label,type:'sound',sound:'chime'}] або кнопки type:'teleport' з to. Максимум 12 baseplates, 24 clouds, 4 кнопки. Не додавай HTML, JavaScript чи зовнішні посилання.`;
 export const jsPrompt=`Створи оригінальну карту Boplox для публікації JavaScript. Поверни два окремі блоки коду Place і Engine. Place має експортувати синхронну функцію createPlace(), що повертає об'єкт світу. Використай import {createWorld} from './custom-engine.js' і return createWorld(). Engine може імпортувати {createLocalPlace} from '../web/studio.js' та експортувати createWorld(). createLocalPlace приймає JSON-опис із name, description, spawn, ground, parts, rules. Додаткову логіку реалізуй через onEnter(game) та onUpdate(dt,game), зберігаючи базовий onUpdate. game.pos і game.vel — масиви [x,y,z], game.grounded — стан на землі. this.status показує текст. Доступні також npcs з p, color, radius та accessories. Не використовуй зовнішні бібліотеки, мережеві запити, DOM чи секрети.
 ${guide}
 Переконайся, що обидва модулі мають коректний синтаксис. Не вигадуй API рушія. Перевір напрямок лавок і колізії.`;
