@@ -16,7 +16,7 @@ export async function staticApi(path,data){
   const r=await fetch(new URL('../places/catalog.json',import.meta.url));
   if(!r.ok)throw Error('Каталог плейсів недоступний');
   const places=await r.json();
-  return {places:places.map(p=>({...p,module:new URL('..'+p.module,import.meta.url).href,thumbnail:p.thumbnail?new URL('..'+p.thumbnail,import.meta.url).href:undefined}))};
+  return {places:places.map(p=>({...p,module:new URL('..'+p.module,import.meta.url).href,thumbnail:p.thumbnail?.startsWith('data:')?p.thumbnail:p.thumbnail?new URL('..'+p.thumbnail,import.meta.url).href:undefined}))};
  }
  const users=read(),session=sessionStorage.getItem('boplox.demoSession');
  if(path==='session')return {user:visible(users[session])};

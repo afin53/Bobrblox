@@ -1,0 +1,21 @@
+import assert from 'node:assert/strict';
+import {webcrypto} from 'node:crypto';
+import {publishJavaScript} from '../web/github-publish.js';
+globalThis.crypto ||= webcrypto;
+const calls=[];
+const mock=async(url,options)=>{
+ calls.push({url,...options});
+ const n=calls.length;
+ const data=[{object:{sha:'old'}},{tree:{sha:'base'}},{sha:'tree'},{sha:'commit'},{object:{sha:'commit'}}][n-1];
+ return {ok:true,status:200,json:async()=>data};
+};
+const input={token:'test-token',name:'Сад',description:'Тест',place:"import {createWorld} from './custom-engine.js'; export function createPlace(){return createWorld();}",engine:'export function createWorld(){return {};}',thumbnail:''};
+assert.match(await publishJavaScript(input,mock),/commit\/commit$/);
+assert.equal(calls.length,5);
+const tree=JSON.parse(calls[2].body);
+assert.equal(tree.base_tree,'base');assert.equal(tree.tree.length,3);
+assert(tree.tree[0].content.includes('.engine.js'));
+assert.equal(JSON.parse(calls[4].body).force,false);
+await assert.rejects(()=>publishJavaScript({...input,place:'export function {'},mock));
+await assert.rejects(()=>publishJavaScript({...input,token:''},mock));
+console.log('GitHub publication validation and commit flow passed.');

@@ -41,9 +41,13 @@ export class Game{
    this.yaw-=e.movementX*.0028;
    this.pitch=Math.max(this.firstPerson?-1.35:.18,Math.min(this.firstPerson?1.35:1.05,this.pitch+e.movementY*.0028));
   });
-  canvas.addEventListener('pointerdown',e=>{if(this.running&&!this.paused){if(this.firstPerson){this.arena?.fire();return;}this.down=[e.clientX,e.clientY];this.drag=e.clientX;this.dragY=e.clientY;canvas.setPointerCapture(e.pointerId);}});
-  canvas.addEventListener('pointermove',e=>{if(this.drag==null)return;this.yaw-=(e.clientX-this.drag)*.006;this.pitch=Math.max(.18,Math.min(1.05,this.pitch+(e.clientY-this.dragY)*.005));this.drag=e.clientX;this.dragY=e.clientY;});
+  canvas.addEventListener('pointerdown',e=>{if(this.running&&!this.paused){if(this.firstPerson&&e.pointerType!=='touch'){this.arena?.fire();return;}this.down=[e.clientX,e.clientY];this.drag=e.clientX;this.dragY=e.clientY;canvas.setPointerCapture(e.pointerId);}});
+  canvas.addEventListener('pointermove',e=>{if(this.drag==null)return;this.yaw-=(e.clientX-this.drag)*.006;this.pitch=Math.max(this.firstPerson?-1.35:.18,Math.min(this.firstPerson?1.35:1.05,this.pitch+(e.clientY-this.dragY)*.005));this.drag=e.clientX;this.dragY=e.clientY;});
   canvas.addEventListener('pointerup',e=>{
+   if(this.firstPerson&&e.pointerType==='touch'&&this.down){
+    if(Math.hypot(e.clientX-this.down[0],e.clientY-this.down[1])<8)this.arena?.fire();
+    this.drag=null;this.down=null;return;
+   }
    if(this.arena&&this.down&&Math.hypot(e.clientX-this.down[0],e.clientY-this.down[1])<6&&this.view){
     const q=projectPoint([this.pos[0],this.pos[1]+1.5,this.pos[2]],this.view,canvas.clientWidth,canvas.clientHeight);
     if(q){const dx=e.clientX-q[0],dy=q[1]-e.clientY;
@@ -69,7 +73,7 @@ export class Game{
   if(this.car){let hash=0;for(const c of this.network?.sid||'')hash=(hash*31+c.charCodeAt(0))>>>0;this.car.p[0]+=(hash%5-2)*2.7;this.pos=[this.car.p[0]+1.7,0,this.car.p[2]+3];}
   this.pushClock=0;this.npcs=(place.npcs||[]).map(n=>({...n,base:[...n.p]}));place.onEnter?.(this);this.last=performance.now();sound('click');requestAnimationFrame(t=>this.frame(t));
  }
- stop(){if(document.pointerLockElement===this.canvas)document.exitPointerLock();document.body.classList.remove('firstPerson');this.running=false;this.football?.stop();this.football=null;this.arena?.stop();this.arena=null;document.getElementById('driveStatus').hidden=true;this.keys.clear();this.drag=null;}
+ stop(){this.resetTouch?.();if(document.pointerLockElement===this.canvas)document.exitPointerLock();document.body.classList.remove('firstPerson');this.running=false;this.football?.stop();this.football=null;this.arena?.stop();this.arena=null;document.getElementById('driveStatus').hidden=true;this.keys.clear();this.resetTouch?.();this.drag=null;}
  pause(v){if(v&&document.pointerLockElement===this.canvas)document.exitPointerLock();this.paused=v;this.keys.clear();this.drag=null;}
  nearSeat(){
   return (this.place?.seats||[]).find(s=>Math.hypot(this.pos[0]-s.p[0],this.pos[2]-s.p[2])<=(s.radius||2)&&Math.abs(this.pos[1]-s.p[1])<1);
@@ -100,7 +104,7 @@ export class Game{
   this.sitPose+=Math.max(-dt*3.5,Math.min(dt*3.5,poseTarget-this.sitPose));
   if(this.seat){this.facing=this.seat.yaw;this.vel=[0,0,0];return;}
   this.damageTimer=Math.max(0,this.damageTimer-dt);this.pushClock=Math.max(0,this.pushClock-dt);
-  let key=k=>this.keys.has(k)?1:0,dx=key('KeyD')+key('ArrowRight')-key('KeyA')-key('ArrowLeft'),dz=key('KeyS')+key('ArrowDown')-key('KeyW')-key('ArrowUp');
+  let key=k=>this.keys.has(k)||this.touchKeys?.has(k)?1:0,dx=key('KeyD')+key('ArrowRight')-key('KeyA')-key('ArrowLeft'),dz=key('KeyS')+key('ArrowDown')-key('KeyW')-key('ArrowUp');
   let len=Math.hypot(dx,dz);if(len>1){dx/=len;dz/=len;}
   if(this.car){
    for(const impact of this.network?.carImpacts?.splice(0)||[]){

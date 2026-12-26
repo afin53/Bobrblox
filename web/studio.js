@@ -47,9 +47,14 @@ export function createLocalPlace(raw){
   }
  };
 }
-export const masterPrompt=`Створи оригінальну карту для Boplox Studio. Поверни лише валідний JSON без Markdown за цим прикладом:
+const guide=`Координати p і spawn мають порядок [x,y,z], s — повні розміри. Земля на y=0, межі від -49 до 49. До 250 частин. shape може бути box, bevel, round або prism. c — HEX. decor=true вимикає колізію, damage=true завдає шкоди. Правила collect, checkpoint, teleport і sit мають p та radius. Для teleport додай to. Для sit p — позиція ніг на землі, yaw — напрямок у радіанах, висота сидіння лавки приблизно 0,85. Поруч із лавкою гравець натискає E. Для checkpoint p — позиція ніг після відродження. Створи чіткий спавн, маршрут, деталізацію й гармонійні кольори.`;
+export const masterPrompt=`Створи оригінальну карту Boplox Studio. Поверни лише валідний JSON без Markdown за прикладом:
 ${JSON.stringify(example,null,2)}
-Зроби цікаву карту з чітким спавном, маршрутами, кольорами HEX і деталями. Координати p і spawn мають порядок [x,y,z], s — повні розміри. Земля на y=0, межі світу від -49 до 49. До 250 частин. shape може бути box, bevel, round або prism. decor=true вимикає колізію, damage=true завдає шкоди. Додай rules типів collect, checkpoint, teleport або sit з p, radius та для teleport також to, для sit можна вказати yaw у радіанах. Для checkpoint p — позиція ніг після відродження. Розмісти об’єкти без перекриття спавну. Не додавай HTML, JavaScript чи зовнішні посилання. Окремо опиши ідею обкладинки у форматі 16:9.`;
+${guide}
+Не додавай HTML, JavaScript чи зовнішні посилання.`;
+export const jsPrompt=`Створи оригінальну карту Boplox для публікації JavaScript. Поверни два окремі блоки коду Place і Engine. Place має експортувати синхронну функцію createPlace(), що повертає об'єкт світу. Використай import {createWorld} from './custom-engine.js' і return createWorld(). Engine може імпортувати {createLocalPlace} from '../web/studio.js' та експортувати createWorld(). createLocalPlace приймає JSON-опис із name, description, spawn, ground, parts, rules. Додаткову логіку реалізуй через onEnter(game) та onUpdate(dt,game), зберігаючи базовий onUpdate. game.pos і game.vel — масиви [x,y,z], game.grounded — стан на землі. this.status показує текст. Доступні також npcs з p, color, radius та accessories. Не використовуй зовнішні бібліотеки, мережеві запити, DOM чи секрети.
+${guide}
+Переконайся, що обидва модулі мають коректний синтаксис. Не вигадуй API рушія. Перевір напрямок лавок і колізії.`;
 export function studioHTML(list){
  return `<h1 class="pageTitle">Boplox Studio</h1><p class="pageIntro">Створюй карти з JSON, додавай обкладинки та тестуй їх у цьому браузері.</p>
  <section class="panel studioPanel"><h2>Промпт для нейромережі</h2><p>Скопіюй промпт, встав у нейромережу та перенеси отриманий JSON у редактор.</p><button id="copyPrompt" class="primary">Скопіювати промпт</button></section>
@@ -58,16 +63,48 @@ export function studioHTML(list){
  <label>Обкладинка PNG, JPEG або WebP <input id="studioImage" type="file" accept="image/png,image/jpeg,image/webp"></label>
  <img id="studioPreview" class="studioPreview" hidden alt="Обкладинка карти">
  <div class="studioActions"><button id="studioSave" class="primary">Зберегти карту</button><button id="studioExport" class="secondary">Експорт JSON</button><button id="studioNew" class="secondary">Новий шаблон</button></div><p id="studioMsg" role="status"></p></section>
+ <section class="panel studioPanel"><h2>Опублікувати для всіх</h2>
+ <p>JSON-карти з'являються в каталозі спільноти після публікації. Увійди в Boplox.</p>
+ <label class="checkLabel"><input id="jsMode" type="checkbox"> JavaScript · публікація в GitHub</label>
+ <div id="jsFields" hidden>
+ <p>JS виконується у браузерах усіх гравців. Публікуй лише перевірений код. Потрібен доступ на запис до репозиторію.</p>
+ <label>Назва карти <input id="pubName" maxlength="40"></label>
+ <label>Опис <input id="pubDesc" maxlength="140"></label>
+ <label>Place.js <textarea id="jsPlace" spellcheck="false">import {createWorld} from './custom-engine.js';
+export function createPlace(){return createWorld();}</textarea></label>
+ <label>Engine.js <textarea id="jsEngine" spellcheck="false">import {createLocalPlace} from '../web/studio.js';
+export function createWorld(){return createLocalPlace(${esc(JSON.stringify(example,null,2))});}</textarea></label>
+ <label>GitHub fine-grained token <input id="pubToken" type="password" autocomplete="off" placeholder="Contents: read and write"></label>
+ <p>Токен надсилається тільки до GitHub API та не зберігається. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Створити токен</a> з доступом до Bobrblox.</p></div>
+ <button id="publishMap" class="primary">Опублікувати карту</button><p id="publishMsg" role="status"></p></section>
  <section class="panel studioPanel"><h2>Мої карти</h2>${list.length?list.map(m=>`<div class="studioRow"><b>${esc(m.name)}</b><button class="secondary" data-edit="${esc(m.id)}">Редагувати</button><button class="secondary" data-delete="${esc(m.id)}">Видалити</button></div>`).join(''):'<p>Поки немає локальних карт.</p>'}</section>
- <p class="pageIntro">Карти Studio зберігаються лише у цьому браузері. Експортуй JSON для перенесення або публікації розробником.</p>`;
+ <p class="pageIntro">Збережені чернетки залишаються в цьому браузері. Для спільного каталогу натисни «Опублікувати карту».</p>`;
 }
-export function bindStudio(list,onChange){
+export function bindStudio(list,onChange,client){
  const $=s=>document.querySelector(s),code=$('#studioCode'),msg=$('#studioMsg'),preview=$('#studioPreview');
  let editing=null,thumb='';
  const show=t=>{thumb=t;preview.hidden=!t;if(t)preview.src=t;else preview.removeAttribute('src');};
  const read=()=>{const m=validate(JSON.parse(code.value));m.thumbnail=thumb||m.thumbnail;return m;};
  const fail=e=>{msg.textContent=e.message||String(e);};
- $('#copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText(masterPrompt);msg.textContent='Промпт скопійовано.';}catch{window.prompt('Скопіюй промпт',masterPrompt);msg.textContent='Промпт доступний для копіювання.';}};
+ $('#copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText($('#jsMode').checked?jsPrompt:masterPrompt);msg.textContent='Промпт скопійовано.';}catch{window.prompt('Скопіюй промпт',$('#jsMode').checked?jsPrompt:masterPrompt);msg.textContent='Промпт доступний для копіювання.';}};
+ $('#jsMode').onchange=()=>{$('#jsFields').hidden=!$('#jsMode').checked;};
+ $('#publishMap').onclick=async()=>{
+  const button=$('#publishMap'),out=$('#publishMsg');button.disabled=true;out.textContent='Публікація…';
+  try{
+   if($('#jsMode').checked){
+    const token=$('#pubToken').value;$('#pubToken').value='';
+    const {publishJavaScript}=await import('./github-publish.js');
+    const url=await publishJavaScript({token,name:$('#pubName').value,description:$('#pubDesc').value,place:$('#jsPlace').value,engine:$('#jsEngine').value,thumbnail:thumb});
+    out.textContent='Commit створено. GitHub Pages оновиться після збірки. ';
+    const link=document.createElement('a');link.href=url;link.textContent='Переглянути commit';link.target='_blank';link.rel='noopener';out.append(link);
+   }else{
+    const {publishCommunity}=await import('./community.js');const {Cloud,configured}=await import('./cloud.js');
+    if(!configured)throw Error('Supabase не налаштовано.');
+    const cloud=new Cloud();await publishCommunity(cloud.client,read());
+    out.textContent='Карту опубліковано в каталозі спільноти.';window.dispatchEvent(new Event('boplox-community-change'));
+   }
+  }catch(e){out.textContent=e.message||String(e);}finally{button.disabled=false;}
+ };
  $('#studioFile').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>1000000)throw Error('JSON завеликий.');const m=validate(JSON.parse(await f.text()));code.value=JSON.stringify(m,null,2);show(m.thumbnail);editing=null;msg.textContent='JSON імпортовано.';}catch(e){fail(e);}};
  $('#studioImage').onchange=async e=>{try{
   const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>8000000)throw Error('Обери PNG, JPEG або WebP до 8 МБ.');

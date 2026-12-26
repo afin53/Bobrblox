@@ -57,3 +57,22 @@ body.playing{overflow:hidden}#gameCanvas{touch-action:none}
 .studioRow{padding:10px 0;border-bottom:1px solid var(--line)}
 .studioRow b{margin-right:auto}.studioPreview{width:min(320px,100%);border-radius:10px}
 .studioPreview[hidden]{display:none}
+.votes,.sortGames{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.votes{margin:10px 0;color:var(--muted);font-size:12px}
+.votes button{border:1px solid #42516a;background:#222e40;border-radius:8px;padding:5px 9px}
+.votes button[aria-pressed=true],.sortGames .chosen{border-color:var(--lime);color:var(--lime)}
+.sortGames{margin:14px 0}
+.checkLabel{display:flex!important;align-items:center;gap:8px}
+.checkLabel input{width:18px;height:18px}
+#jsFields{display:grid;gap:12px}
+#jsFields[hidden]{display:none}
+#jsFields label{margin:10px 0}
+.studioPanel a{color:var(--lime)}
+#touchPad,#touchToggle{display:none}
+.playing.touchCapable #touchToggle{display:block;position:fixed;top:72px;right:12px;z-index:8;border:1px solid #ffffff40;border-radius:9px;padding:7px;background:#172132cf;font-size:12px}
+.playing.touchControls #touchPad{display:block;position:fixed;inset:0;pointer-events:none;z-index:7}
+#stick{pointer-events:auto;touch-action:none;position:absolute;left:max(18px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));width:112px;height:112px;border-radius:50%;border:2px solid #ffffff60;background:#17213255;display:grid;place-items:center}
+#stickKnob{width:46px;height:46px;border-radius:50%;background:#dce8f299;border:1px solid #fff8;pointer-events:none}
+.touchActions{position:absolute;right:max(15px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));display:flex;gap:8px;align-items:end;flex-wrap:wrap;justify-content:end;max-width:45vw}
+.touchActions button{pointer-events:auto;touch-action:manipulation;background:#172132aa;border:1px solid #ffffff70;border-radius:50%;min-width:50px;height:50px;padding:5px;font-size:12px;font-weight:700}
+@media(max-width:500px){.top{gap:6px;padding:0 8px}.onlineBadge{padding:4px}.side{scrollbar-width:thin}.studioPanel{min-width:0}.studioPanel textarea{width:100%}}
