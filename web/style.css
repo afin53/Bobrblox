@@ -56,6 +56,12 @@ body.playing{overflow:hidden}#gameCanvas{touch-action:none}
 .studioActions,.studioRow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
 .studioRow{padding:10px 0;border-bottom:1px solid var(--line)}
 .studioRow b{margin-right:auto}.studioPreview{width:min(320px,100%);border-radius:10px}
+.deleteGameButton{border:1px solid #b85d68;background:#542c39;color:#ffe5e8;border-radius:9px;padding:7px 10px;font-weight:700;cursor:pointer}
+.deleteGameButton:hover{background:#713746}
+.deleteGameButton:disabled{opacity:.55;cursor:wait}
+#myCommunityGames{display:grid;gap:4px}
+#myCommunityGames .studioRow{gap:12px}
+
 .studioPreview[hidden]{display:none}
 .votes,.sortGames{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .votes{margin:10px 0;color:var(--muted);font-size:12px}
