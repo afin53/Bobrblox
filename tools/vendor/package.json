@@ -1,0 +1,16 @@
+{
+  "name": "vendor-build",
+  "version": "1.0.0",
+  "description": "",
+  "main": "index.js",
+  "scripts": {
+    "build": "esbuild sdk.js --bundle --format=esm --platform=browser --minify --outfile=../../web/vendor/supabase.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.121.0",
+    "esbuild": "^0.25.12"
+  }
+}

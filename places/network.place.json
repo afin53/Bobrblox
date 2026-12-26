@@ -1,0 +1,9 @@
+{
+  "id": "network",
+  "name": "Network Ownership Lab",
+  "description": "Тест рухомої незакріпленої деталі та передачі володіння.",
+  "art": "network",
+  "category": "Мережевий тест",
+  "module": "/places/network.js",
+  "order": 3
+}

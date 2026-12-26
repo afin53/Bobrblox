@@ -1,0 +1,168 @@
+import {SUPABASE_URL,SUPABASE_KEY} from './supabase-config.js';
+import {createClient} from './vendor/supabase.js';
+import {defaults,palette} from './engine.js';
+export const configured=!!(SUPABASE_URL&&SUPABASE_KEY);
+const cleanColors=c=>Object.fromEntries(Object.entries(defaults).map(([k,v])=>[k,palette.includes(c?.[k])?c[k]:v]));
+export const cleanAccessories=a=>({cap:!!a?.cap,triangle:!!a?.triangle});
+export class Cloud {
+ constructor(){
+  this.client=configured?createClient(SUPABASE_URL,SUPABASE_KEY):null;
+  this.sid=crypto.randomUUID();this.joined=Date.now();this.lobbyPlayers=[];this.peers=new Map();this.status=configured?'connecting':'offline';
+  this.room=null;this.lobby=null;this.body=null;this.owner=null;this.host=null;this.epoch=0;this.ready=false;
+ }
+ async init(){
+  if(!this.client)return null;
+  const {data,error}=await this.client.auth.getSession();if(error)throw error;
+  return data.session?this.profile():null;
+ }
+ async profile(){
+  const {data,error}=await this.client.from('boplox_profiles').select('username,colors,accessories').single();
+  if(error)throw error;return {username:data.username,colors:cleanColors(data.colors),accessories:cleanAccessories(data.accessories)};
+ }
+ async auth(mode,{email,password,username}){
+  const auth=this.client.auth;
+  const result=mode==='register'
+   ?await auth.signUp({email,password,options:{data:{username},emailRedirectTo:location.origin+location.pathname}})
+   :await auth.signInWithPassword({email,password});
+  if(result.error)throw result.error;
+  if(!result.data.session)return {confirm:true};
+  return {user:await this.profile()};
+ }
+ async save(colors,accessories){
+  const {data:{user}}=await this.client.auth.getUser();
+  if(!user)throw Error('Увійди в акаунт');
+  const {error}=await this.client.from('boplox_profiles').update({colors:cleanColors(colors),accessories:cleanAccessories(accessories)}).eq('id',user.id);
+  if(error)throw error;
+ }
+ async logout(){await this.disconnect();const {error}=await this.client.auth.signOut();if(error)throw error;}
+ async disconnect(){
+  const channels=[this.room,this.lobby].filter(Boolean);this.room=null;this.lobby=null;this.ready=false;this.peers.clear();this.lobbyPlayers=[];this.status='offline';this.notify();
+  await Promise.all(channels.map(c=>this.client.removeChannel(c)));
+ }
+ notify(){this.onChange?.();}
+ async connect(profile,place=null){
+  if(!this.client||!profile)return;
+  this.profileData=profile;this.placeId=place;
+  if(this.lobby){await this.lobby.track(this.presence());return;}
+  this.status='connecting';this.notify();
+  const ch=this.client.channel('boplox:lobby',{config:{private:true,presence:{key:this.sid}}});
+  this.lobby=ch;
+  ch.on('presence',{event:'sync'},()=>{
+   if(this.lobby!==ch)return;
+   this.lobbyPlayers=Object.values(ch.presenceState()).flat();this.notify();
+  }).subscribe(async status=>{
+   if(this.lobby!==ch)return;
+   if(status==='SUBSCRIBED'){this.status='online';await ch.track(this.presence());}
+   else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){this.status='offline';this.lobbyPlayers=[];}
+   this.notify();
+  });
+ }
+ presence(){return {sid:this.sid,joined:this.joined,name:this.profileData?.username||'Player',colors:cleanColors(this.profileData?.colors),accessories:cleanAccessories(this.profileData?.accessories),place:this.placeId};}
+ async setProfile(profile){this.profileData=profile;if(this.lobby)await this.lobby.track(this.presence());if(this.room)await this.room.track(this.presence());}
+ send(ch,event,payload){if(ch)ch.send({type:'broadcast',event,payload}).catch(()=>{});}
+ async enter(id,profile){
+  await this.exit();this.placeId=id;
+  if(!this.client||!profile)return;
+  this.profileData=profile;if(this.lobby)await this.lobby.track(this.presence());
+  this.epoch=0;this.owner=null;this.host=null;this.body=null;this.peers.clear();this.ready=false;this.sendClock=0;
+  const ch=this.client.channel('boplox:room:'+id,{config:{private:true,broadcast:{self:false},presence:{key:this.sid}}});
+  this.room=ch;
+  ch.on('presence',{event:'sync'},()=>{
+   if(this.room!==ch)return;
+   const state=Object.values(ch.presenceState()).flat().filter(p=>typeof p.sid==='string'&&p.sid.length<80);
+   const old=this.host;this.members=new Map(state.map(p=>[p.sid,p]));
+   for(const sid of this.peers.keys())if(!this.members.has(sid)||sid===this.sid)this.peers.delete(sid);
+   this.host=[...this.members.values()].sort((a,b)=>(Number(a.joined)||0)-(Number(b.joined)||0)||a.sid.localeCompare(b.sid))[0]?.sid||null;
+   if(this.ready&&this.host===this.sid&&(old!==this.host||!this.members.has(this.owner)))this.grant(this.sid,this.body);
+   else if(this.ready&&this.host===this.sid&&this.body)this.send(ch,'grant',this.grantData());
+   this.notify();
+  });
+  ch.on('broadcast',{event:'move'},({payload:p})=>{
+   if(this.room!==ch||!p||p.sid===this.sid||!this.members?.has(p.sid)||!vec(p.p)||!Number.isFinite(p.yaw))return;
+   const m=this.members.get(p.sid),old=this.peers.get(p.sid);
+   this.peers.set(p.sid,{...m,colors:cleanColors(m.colors),accessories:cleanAccessories(m.accessories),target:p.p,pos:old?.pos||[...p.p],yaw:old?.yaw??p.yaw,targetYaw:p.yaw,speed:Math.max(0,Math.min(1,Number(p.speed)||0))});
+  });
+  ch.on('broadcast',{event:'claim'},({payload:p})=>{
+   if(this.room!==ch||this.host!==this.sid||!this.body||!this.members?.has(p?.sid)||!vec(p?.pos)||!vec(p?.impulse))return;
+   const pos=p.sid===this.sid?this.localPos:this.peers.get(p.sid)?.target;
+   if(!pos||dist(pos,this.body.p)>12)return;
+   this.grant(p.sid,{p:[...this.body.p],v:p.impulse.map(v=>Math.max(-12,Math.min(12,v)))});
+  });
+  ch.on('broadcast',{event:'grant'},({payload:p})=>{
+   if(this.room===ch&&p?.host===this.host&&p.epoch>=this.epoch&&vec(p?.p)&&vec(p?.v)&&this.members?.has(p.owner)){
+    if(p.epoch===this.epoch&&this.owner)return;
+    this.epoch=p.epoch;this.owner=p.owner;this.body={p:[...p.p],v:[...p.v]};this.notify();
+   }
+  });
+  ch.on('broadcast',{event:'body'},({payload:p})=>{
+   if(this.room!==ch||!p||p.sid!==this.owner||p.epoch!==this.epoch||!vec(p.p)||!vec(p.v))return;
+   if(this.owner!==this.sid)this.body={p:[...p.p],v:[...p.v]};
+  });
+  ch.subscribe(async status=>{
+   if(this.room!==ch)return;
+   if(status==='SUBSCRIBED'){
+    this.ready=true;await ch.track(this.presence());
+    if(this.host===this.sid&&!this.owner)this.grant(this.sid,this.body);
+    this.notify();
+   }else if(['CHANNEL_ERROR','TIMED_OUT','CLOSED'].includes(status)){this.ready=false;this.peers.clear();this.notify();}
+  });
+ }
+ initBody(body){this.initial=body?{p:[...body.p],v:[...body.v],s:body.s,c:body.c}:null;this.body=this.initial?{p:[...body.p],v:[...body.v]}:null;
+  if(this.ready&&this.host===this.sid&&this.body)this.grant(this.sid,this.body);
+ }
+ grantData(){return {host:this.sid,owner:this.owner,epoch:this.epoch,p:this.body.p,v:this.body.v};}
+ grant(owner,body){
+  if(!this.initial||this.host!==this.sid)return;
+  this.body=body?{p:[...body.p],v:[...body.v]}:{p:[...this.initial.p],v:[...this.initial.v]};
+  this.owner=owner;this.epoch++;this.send(this.room,'grant',this.grantData());this.notify();
+ }
+ claim(pos,impulse){
+  if(!this.body||dist(pos,this.body.p)>12)return;
+  if(!this.room){this.body.v=impulse;return;}
+  if(!this.ready)return;
+  if(this.host===this.sid)this.grant(this.sid,{p:this.body.p,v:impulse});
+  else this.send(this.room,'claim',{sid:this.sid,pos,impulse});
+ }
+ tick(dt,game){
+  this.localPos=game.pos;
+  for(const peer of this.peers.values()){
+   const k=1-Math.exp(-dt*12);peer.pos=peer.pos.map((v,i)=>v+(peer.target[i]-v)*k);
+   const d=Math.atan2(Math.sin(peer.targetYaw-peer.yaw),Math.cos(peer.targetYaw-peer.yaw));peer.yaw+=d*k;
+  }
+  if(this.initial&&this.body&&(!this.room||this.owner===this.sid))stepBody(this.body,dt,this.initial.s,game.place.parts||[]);
+  if(!this.room||!this.ready)return;
+  this.sendClock=(this.sendClock||0)+dt;
+  if(this.sendClock<.1)return;this.sendClock=0;
+  this.send(this.room,'move',{sid:this.sid,p:game.pos,yaw:game.facing,speed:Math.min(1,Math.hypot(game.vel[0],game.vel[2])/5.4)});
+  if(this.host===this.sid&&this.body&&Math.random()<.05)this.send(this.room,'grant',this.grantData());
+  if(this.initial&&this.body&&this.owner===this.sid)this.send(this.room,'body',{sid:this.sid,epoch:this.epoch,...this.body});
+ }
+ async exit(){
+  const ch=this.room;this.room=null;this.ready=false;this.peers.clear();this.members=new Map();this.owner=null;this.host=null;this.body=null;this.initial=null;this.placeId=null;
+  if(ch)await this.client.removeChannel(ch);
+  if(this.lobby)await this.lobby.track(this.presence());this.notify();
+ }
+}
+function vec(v){return Array.isArray(v)&&v.length===3&&v.every(n=>Number.isFinite(n)&&Math.abs(n)<1000);}
+function dist(a,b){return Math.hypot(...a.map((v,i)=>v-b[i]));}
+export function stepBody(b,dt,size,parts=[]){
+ const half=size.map(v=>v/2);
+ b.v[1]-=20*dt;
+ for(const axis of [0,2]){
+  const old=b.p[axis];b.p[axis]+=b.v[axis]*dt;
+  if(parts.some(o=>!o.damage&&o.p.every((v,i)=>Math.abs(b.p[i]-v)<half[i]+o.s[i]/2))){
+   b.p[axis]=old;b.v[axis]*=-.55;
+  }
+ }
+ const oldY=b.p[1];b.p[1]+=b.v[1]*dt;
+ let floor=half[1];
+ for(const o of parts){
+  if(o.damage||Math.abs(b.p[0]-o.p[0])>=half[0]+o.s[0]/2||Math.abs(b.p[2]-o.p[2])>=half[2]+o.s[2]/2)continue;
+  const top=o.p[1]+o.s[1]/2+half[1],bottom=o.p[1]-o.s[1]/2-half[1];
+  if(b.v[1]<=0&&oldY>=top-.03&&b.p[1]<=top)floor=Math.max(floor,top);
+  else if(b.v[1]>0&&oldY<=bottom+.03&&b.p[1]>=bottom){b.p[1]=bottom;b.v[1]*=-.5;}
+ }
+ if(b.p[1]<floor){b.p[1]=floor;b.v[1]=Math.abs(b.v[1])*.5;if(b.v[1]<.4)b.v[1]=0;
+  b.v[0]*=Math.exp(-2*dt);b.v[2]*=Math.exp(-2*dt);}
+ for(const i of [0,2])if(Math.abs(b.p[i])>48){b.p[i]=Math.sign(b.p[i])*48;b.v[i]*=-.6;}
+}

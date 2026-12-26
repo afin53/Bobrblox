@@ -1,0 +1,46 @@
+import {box,stud,avatar,defaults,Renderer} from './engine.js';
+const B=box;
+function tiles(arr,x,z,n,m,y,c,step=1){
+ for(let i=0;i<n;i++)for(let j=0;j<m;j++)arr.push(stud([x+i*step,y,z+j*step],c,.38));
+}
+function tree(a,x,y,z){
+ a.push(B([x,y+.65,z],[.38,1.3,.38],'#a26c45'),B([x,y+1.65,z],[1.55,1.25,1.55],'#43b981'),B([x,y+2.45,z],[1.05,.55,1.05],'#6bd596'),stud([x,y+2.77,z],'#83e3a2',.42));
+}
+function island(){
+ let a=[B([0,-.65,0],[9,1.05,7],'#475f82'),B([0,-1.25,0],[7.7,.35,5.9],'#344767'),B([0,-1.56,0],[5.6,.28,4.2],'#293b58'),B([0,-.02,0],[9.12,.34,7.12],'#55bb83')];
+ tiles(a,-4,-3,9,7,.19,'#72d596');return a;
+}
+export function scene(kind){
+ if(kind==='hero'||kind==='lab'){
+ let a=island();tree(a,-3,.2,-2);tree(a,-3,.2,.2);
+ a.push(B([1,.28,0],[3.3,.18,2.5],'#f3c761'));
+ // A block-built portal
+ a.push(B([.0,1.55,-.75],[.48,2.55,.58],'#7289ee'),B([2.25,1.55,-.75],[.48,2.55,.58],'#7289ee'),B([1.13,2.78,-.75],[2.75,.52,.58],'#9a86f1'),B([1.13,1.53,-.8],[1.75,2,.09],'#53d9e6'));
+ for(let i=0;i<4;i++)a.push(stud([.1+i*.68,3.09,-.75],'#b6a6ff',.32));
+ a.push(...avatar([2.8,.27,1.65],{...defaults,torso:'#ef7568'}));
+ a.push(B([-1.4,.57,1.4],[1,.65,1],'#e8ad46'),stud([-1.4,.95,1.4],'#ffd86c',.45));
+ return a;
+ }
+ if(kind==='network'){
+ let a=[B([0,-.5,0],[9,.9,7],'#475f82'),B([0,0,0],[9,.2,7],'#91a8bd')];
+ tiles(a,-4,-3,9,7,.14,'#a4b8cd');
+ a.push(B([0,1.2,0],[1.7,1.7,1.7],'#ffb34d'),B([-3,.6,-1],[2,1.2,2],'#5379bc'),B([3,.6,-1],[2,1.2,2],'#53ad9f'));
+ a.push(...avatar([2,.2,2]));return a;
+ }
+ if(kind==='obby'){
+ let a=[B([0,-1.1,0],[10,.4,7],'#33486b')];
+ let colors=['#f16c73','#f5ad50','#f1d25d','#56c697','#5caaf1','#a58af0'];
+ for(let i=0;i<6;i++){let x=-4+i*1.55,y=-.4+i*.45,z=Math.sin(i*1.8)*1.1;a.push(B([x,y,z],[1.15,.48,1.45],colors[i]),stud([x,y+.3,z],colors[i],.4));}
+ a.push(...avatar([-.9,1.25,.6]));return a;
+ }
+ let a=island();for(const [x,z] of [[-3,-2],[-1,-2],[1,-2],[3,-2],[-3,1],[2,1]])tree(a,x,.25,z);
+ a.push(...avatar([0,.25,1.2]));return a;
+}
+export function paint(canvas,kind,colors,accessories={}){
+ const r=new Renderer(canvas);
+ const render=()=>{
+  if(kind==='avatar')r.draw(avatar([0,0,0],colors||defaults,0,0,accessories),{eye:[5,3.8,8],target:[0,1.65,0],ortho:Math.min(canvas.clientWidth/4.3,canvas.clientHeight/4.1)});
+  else r.draw(scene(kind),{eye:[15,13,19],target:[0,.6,0],ortho:Math.min(canvas.clientWidth/13.4,canvas.clientHeight/8.1)});
+ };
+ render();const ob=new ResizeObserver(render);ob.observe(canvas);return ()=>{ob.disconnect();r.dispose();};
+}

@@ -1,0 +1,9 @@
+{
+  "id": "baseplate",
+  "name": "Baseplate Lab",
+  "description": "Тестовий світ із NPC, моделями та небезпечною плитою.",
+  "art": "lab",
+  "category": "Пісочниця",
+  "module": "/places/baseplate.js",
+  "order": 0
+}

@@ -1,0 +1,154 @@
+export const palette = ['#f6c945','#ef6a64','#ff9854','#4dc8aa','#5b9df4','#9279e8','#f4f1df','#34435a'];
+export const defaults = {head:'#f6c945',torso:'#5b9df4',leftArm:'#f6c945',rightArm:'#f6c945',leftLeg:'#34435a',rightLeg:'#34435a'};
+const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,n)=>a.map(v=>v*n), dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], norm=a=>mul(a,1/(Math.hypot(...a)||1));
+const faces=[[[0,3,2,1],[0,0,-1]],[[4,5,6,7],[0,0,1]],[[0,4,7,3],[-1,0,0]],[[1,2,6,5],[1,0,0]],[[3,7,6,2],[0,1,0]],[[0,1,5,4],[0,-1,0]]];
+const prismFaces=[[[0,2,1],[0,0,-1]],[[3,4,5],[0,0,1]],[[0,3,5,2],norm([-1,.5,0])],[[1,2,5,4],norm([1,.5,0])],[[0,1,4,3],[0,-1,0]]];
+function localVerts(sx,sy,sz,shape){
+ return shape==='prism'?[[-sx,-sy,-sz],[sx,-sy,-sz],[0,sy,-sz],[-sx,-sy,sz],[sx,-sy,sz],[0,sy,sz]]:
+ [[-sx,-sy,-sz],[sx,-sy,-sz],[sx,sy,-sz],[-sx,sy,-sz],[-sx,-sy,sz],[sx,-sy,sz],[sx,sy,sz],[-sx,sy,sz]];
+}
+const light=norm([-.6,1,.7]);
+function shade(hex,k){
+ const n=parseInt(hex.slice(1),16); return 'rgb('+[n>>16,(n>>8)&255,n&255].map(c=>Math.min(255,Math.round(c*k))).join(',')+')';
+}
+
+// Software depth buffer for browsers where WebGL is unavailable.
+class CanvasRenderer {
+ constructor(canvas){this.canvas=canvas;this.ctx=canvas.getContext('2d',{alpha:true});this.cache=new Map();}
+ draw(boxes,{eye,target,ortho=0,fov=55}){
+  const c=this.canvas,ctx=this.ctx,w=c.clientWidth,h=c.clientHeight;
+  if(!w||!h)return;
+  const ratio=Math.min(devicePixelRatio||1,1.5,1200/w,900/h),W=Math.max(1,Math.round(w*ratio)),H=Math.max(1,Math.round(h*ratio));
+  if(c.width!==W||c.height!==H){c.width=W;c.height=H;this.image=null;}
+  if(!this.image||this.image.width!==W||this.image.height!==H){this.image=ctx.createImageData(W,H);this.pixels=new Uint32Array(this.image.data.buffer);this.depth=new Float32Array(W*H);}
+  const pix=this.pixels,depth=this.depth;pix.fill(0);depth.fill(0);
+  const f=norm(sub(target,eye)),right=norm(cross(f,[0,1,0])),up=cross(right,f),focal=H/(2*Math.tan(fov*Math.PI/360)),scale=ortho?ortho*ratio:0;
+  const project=p=>{let v=sub(p,eye),z=dot(v,f),k=scale||focal/z;return [W/2+dot(v,right)*k,H/2-dot(v,up)*k,z];};
+  function tri(a,b,c,color){
+   let x0=a[0],y0=a[1],x1=b[0],y1=b[1],x2=c[0],y2=c[1];
+   let det=(y1-y2)*(x0-x2)+(x2-x1)*(y0-y2);if(Math.abs(det)<.00001)return;
+   let minX=Math.max(0,Math.floor(Math.min(x0,x1,x2))),maxX=Math.min(W-1,Math.ceil(Math.max(x0,x1,x2)));
+   let minY=Math.max(0,Math.floor(Math.min(y0,y1,y2))),maxY=Math.min(H-1,Math.ceil(Math.max(y0,y1,y2)));
+   let inv=1/det,ax=(y1-y2)*inv,ay=(x2-x1)*inv,bx=(y2-y0)*inv,by=(x0-x2)*inv;
+   let za=1/a[2],zb=1/b[2],zc=1/c[2];
+   for(let y=minY;y<=maxY;y++){
+    let u=ax*(minX+.5-x2)+ay*(y+.5-y2),v=bx*(minX+.5-x2)+by*(y+.5-y2),idx=y*W+minX;
+    for(let x=minX;x<=maxX;x++,idx++,u+=ax,v+=bx){
+     let t=1-u-v;if(u<-.00001||v<-.00001||t<-.00001)continue;
+     let z=u*za+v*zb+t*zc;if(z>depth[idx]){depth[idx]=z;pix[idx]=color;}
+    }
+   }
+  }
+  for(const b of boxes){
+   const [x,y,z]=b.p,[sx,sy,sz]=b.s.map(v=>v/2),a=b.rx||0,co=Math.cos(a),si=Math.sin(a),ry=b.ry||0,cy=Math.cos(ry),ss=Math.sin(ry);
+   const rot=v=>{let yy=v[1]*co-v[2]*si,zz=v[1]*si+v[2]*co;return [v[0]*cy+zz*ss,yy,-v[0]*ss+zz*cy];};
+   const verts=localVerts(sx,sy,sz,b.shape).map(v=>add([x,y,z],rot(v)));
+   const pv=verts.map(project);
+   let rgb=this.cache.get(b.c);if(!rgb){let n=parseInt(b.c.slice(1),16);rgb=[n>>16,(n>>8)&255,n&255];this.cache.set(b.c,rgb);}
+   for(const [ids,n0] of (b.shape==='prism'?prismFaces:faces)){
+    let n=rot(n0),center=mul(ids.map(i=>verts[i]).reduce(add,[0,0,0]),1/ids.length);
+    if(dot(n,sub(eye,center))<=0||ids.some(i=>pv[i][2]<.15))continue;
+    let k=.62+.38*Math.max(0,dot(n,light)),r=Math.round(rgb[0]*k),g=Math.round(rgb[1]*k),bl=Math.round(rgb[2]*k),color=(255<<24)|(bl<<16)|(g<<8)|r;
+    for(let j=1;j<ids.length-1;j++)tri(pv[ids[0]],pv[ids[j]],pv[ids[j+1]],color);
+   }
+  }
+  ctx.putImageData(this.image,0,0);
+ }
+}
+export const box=(p,s,c,extra={})=>({p,s,c,...extra});
+export function avatar(pos,colors=defaults,phase=0,amount=0,accessories={}){
+ let [x,y,z]=pos, swing=Math.sin(phase)*.65*amount;
+ const part=(dx,dy,dz,s,c,rx=0,shape)=>box([x+dx,y+dy,z+dz],s,c,{rx,shape});
+ const triangle=!!accessories.triangle;
+ const parts=[
+ triangle?part(0,2.7,0,[1.24,1.16,.82],colors.head,0,'prism'):part(0,2.65,0,[.84,.78,.78],colors.head),
+ part(0,1.83,0,[1.02,.94,.52],colors.torso),
+ part(-.77,1.83,0,[.46,.94,.5],colors.leftArm,swing),
+ part(.77,1.83,0,[.46,.94,.5],colors.rightArm,-swing),
+ part(-.26,.72,0,[.49,1.42,.52],colors.leftLeg,-swing),
+ part(.26,.72,0,[.49,1.42,.52],colors.rightLeg,swing),
+ part(-.13,2.73,triangle ? .417 : .397,[.075,.11,.025],'#263044'),
+ part(.13,2.73,triangle ? .417 : .397,[.075,.11,.025],'#263044'),
+ part(0,2.52,triangle ? .418 : .398,[.2,.045,.025],'#263044')
+ ];
+ if(accessories.cap){
+  let top=triangle?3.21:3.04;
+  parts.push(part(0,top+.13,0,[.9,.28,.84],'#ef6a64'),
+   part(0,top+.31,0,[.68,.13,.65],'#ff9854'),
+   part(0,top+.015,.5,[.8,.09,.48],'#ef6a64'));
+ }
+ return parts;
+}
+export function stud(p,c,size=.3){return box(p,[size,.12,size],c);}
+
+export function turn(parts,origin,yaw){const c=Math.cos(yaw),s=Math.sin(yaw);return parts.map(b=>{let x=b.p[0]-origin[0],z=b.p[2]-origin[2];return {...b,p:[origin[0]+x*c+z*s,b.p[1],origin[2]-x*s+z*c],ry:yaw};});}
+
+// Depth-tested WebGL renderer. The 2D renderer remains available on devices without WebGL.
+class GLRenderer {
+ constructor(canvas,gl){
+  this.canvas=canvas;this.gl=gl;
+  const shader=(type,src)=>{let sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(sh));return sh;};
+  let prog=gl.createProgram();
+  gl.attachShader(prog,shader(gl.VERTEX_SHADER,`
+   attribute vec3 aPos; attribute vec3 aColor;
+   uniform vec3 uEye,uForward,uRight,uUp;
+   uniform vec2 uScale; uniform float uOrtho;
+   varying vec3 vColor;
+   void main(){
+    vec3 v=aPos-uEye;
+    float z=dot(v,uForward);
+    vec2 xy=vec2(dot(v,uRight),dot(v,uUp))*uScale;
+    if(uOrtho>0.5) gl_Position=vec4(xy,z/200.0-1.0,1.0);
+    else gl_Position=vec4(xy,z*1.0002-0.3,z);
+    vColor=aColor;
+   }`));
+  gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,`
+   precision mediump float; varying vec3 vColor;
+   void main(){gl_FragColor=vec4(vColor,1.0);}`));
+  gl.linkProgram(prog);if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
+  this.prog=prog;this.buf=gl.createBuffer();this.pos=gl.getAttribLocation(prog,'aPos');this.col=gl.getAttribLocation(prog,'aColor');
+  this.u=Object.fromEntries(['uEye','uForward','uRight','uUp','uScale','uOrtho'].map(k=>[k,gl.getUniformLocation(prog,k)]));
+  this.cache=new Map();
+ }
+ draw(boxes,{eye,target,ortho=0,fov=55}){
+  const gl=this.gl,c=this.canvas,r=Math.min(devicePixelRatio||1,2),w=c.clientWidth,h=c.clientHeight;
+  if(!w||!h)return;
+  if(c.width!==Math.round(w*r)||c.height!==Math.round(h*r)){c.width=Math.round(w*r);c.height=Math.round(h*r);}
+  gl.viewport(0,0,c.width,c.height);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);gl.enable(gl.DEPTH_TEST);gl.depthFunc(gl.LEQUAL);
+  gl.useProgram(this.prog);
+  const f=norm(sub(target,eye)),right=norm(cross(f,[0,1,0])),up=cross(right,f),focal=h/(2*Math.tan(fov*Math.PI/360));
+  gl.uniform3fv(this.u.uEye,eye);gl.uniform3fv(this.u.uForward,f);gl.uniform3fv(this.u.uRight,right);gl.uniform3fv(this.u.uUp,up);
+  gl.uniform2f(this.u.uScale,2*(ortho||focal)/w,2*(ortho||focal)/h);gl.uniform1f(this.u.uOrtho,ortho?1:0);
+  const data=[];
+  for(const b of boxes){
+   const [x,y,z]=b.p,[sx,sy,sz]=b.s.map(v=>v/2),a=b.rx||0,co=Math.cos(a),si=Math.sin(a),ry=b.ry||0,cy=Math.cos(ry),ss=Math.sin(ry);
+   const rot=v=>{let yy=v[1]*co-v[2]*si,zz=v[1]*si+v[2]*co;return [v[0]*cy+zz*ss,yy,-v[0]*ss+zz*cy];};
+   const verts=localVerts(sx,sy,sz,b.shape).map(v=>add([x,y,z],rot(v)));
+   let rgb=this.cache.get(b.c);if(!rgb){let n=parseInt(b.c.slice(1),16);rgb=[n>>16,(n>>8)&255,n&255].map(v=>v/255);this.cache.set(b.c,rgb);}
+   for(const [ids,n0] of (b.shape==='prism'?prismFaces:faces)){
+    let n=rot(n0),center=mul(ids.map(i=>verts[i]).reduce(add,[0,0,0]),1/ids.length);
+    if(dot(n,sub(eye,center))<=0)continue;
+    let k=.62+.38*Math.max(0,dot(n,light)),color=rgb.map(v=>Math.min(1,v*k));
+    for(let j=1;j<ids.length-1;j++)for(const k of [0,j,j+1])data.push(...verts[ids[k]],...color);
+   }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,this.buf);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array(data),gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(this.pos);gl.vertexAttribPointer(this.pos,3,gl.FLOAT,false,24,0);
+  gl.enableVertexAttribArray(this.col);gl.vertexAttribPointer(this.col,3,gl.FLOAT,false,24,12);
+  gl.drawArrays(gl.TRIANGLES,0,data.length/6);
+ }
+}
+export class Renderer {
+ constructor(canvas){
+  const gl=canvas.getContext('webgl',{alpha:true,antialias:true,preserveDrawingBuffer:true});
+  this.impl=gl?new GLRenderer(canvas,gl):new CanvasRenderer(canvas);
+ }
+ draw(boxes,view){this.impl.draw(boxes,view);}
+ dispose(){const gl=this.impl.gl;if(gl){gl.deleteBuffer(this.impl.buf);gl.deleteProgram(this.impl.prog);gl.getExtension("WEBGL_lose_context")?.loseContext();}}
+}
+export function projectPoint(p,{eye,target,fov=58},width,height){
+ const f=norm(sub(target,eye)),right=norm(cross(f,[0,1,0])),up=cross(right,f),v=sub(p,eye),z=dot(v,f);
+ if(z<.15)return null;
+ const k=height/(2*Math.tan(fov*Math.PI/360)*z);
+ return [width/2+dot(v,right)*k,height/2-dot(v,up)*k,z];
+}

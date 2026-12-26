@@ -1,0 +1,9 @@
+{
+  "id": "garden",
+  "name": "Block Garden",
+  "description": "Досліджуй маленький сад із блокових дерев.",
+  "art": "garden",
+  "category": "Дослідження",
+  "module": "/places/garden.js",
+  "order": 2
+}

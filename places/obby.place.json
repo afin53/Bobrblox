@@ -1,0 +1,9 @@
+{
+  "id": "obby",
+  "name": "Color Obby",
+  "description": "Стрибай між кольоровими платформами.",
+  "art": "obby",
+  "category": "Паркур",
+  "module": "/places/obby.js",
+  "order": 1
+}
