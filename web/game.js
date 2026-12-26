@@ -92,8 +92,7 @@ export class Game{
     const card=document.createElement('section');card.className='placeGuiPanel';
     Object.assign(card.style,anchors[panel.position]||anchors['top-left']);
     card.style.width=Math.max(140,Math.min(520,Number(panel.width)||260))+'px';
-    if(Number.isFinite(panel.offsetX))card.style.marginLeft=panel.offsetX+'px';
-    if(Number.isFinite(panel.offsetY))card.style.marginTop=panel.offsetY+'px';
+    card.style.translate=(Number(panel.offsetX)||0)+'px '+(Number(panel.offsetY)||0)+'px';
     if(panel.title){const title=document.createElement('b');title.textContent=panel.title;card.append(title);}
     if(panel.text){const text=document.createElement('span');text.textContent=panel.text;card.append(text);}
     for(const action of panel.buttons||[]){
