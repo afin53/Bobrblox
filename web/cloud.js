@@ -5,8 +5,8 @@ export const configured=!!(SUPABASE_URL&&SUPABASE_KEY);
 const cleanColors=c=>Object.fromEntries(Object.entries(defaults).map(([k,v])=>[k,palette.includes(c?.[k])?c[k]:v]));
 export const cleanAccessories=a=>({cap:!!a?.cap,triangle:!!a?.triangle});
 export class Cloud {
- constructor(){
-  this.client=configured?createClient(SUPABASE_URL,SUPABASE_KEY):null;
+ constructor(clientOverride=undefined){
+  this.client=clientOverride!==undefined?clientOverride:(configured?createClient(SUPABASE_URL,SUPABASE_KEY):null);
   this.sid=crypto.randomUUID();this.joined=Date.now();this.lobbyPlayers=[];this.peers=new Map();this.status=configured?'connecting':'offline';
   this.room=null;this.lobby=null;this.body=null;this.owner=null;this.host=null;this.epoch=0;this.ready=false;
  }
