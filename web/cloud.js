@@ -1,9 +1,9 @@
 import {SUPABASE_URL,SUPABASE_KEY} from './supabase-config.js';
 import {createClient} from './vendor/supabase.js';
-import {defaults,palette} from './engine.js';
+import {defaults,palette,accessoryNames} from './engine.js';
 export const configured=!!(SUPABASE_URL&&SUPABASE_KEY);
 const cleanColors=c=>Object.fromEntries(Object.entries(defaults).map(([k,v])=>[k,palette.includes(c?.[k])?c[k]:v]));
-export const cleanAccessories=a=>({cap:!!a?.cap,triangle:!!a?.triangle});
+export const cleanAccessories=a=>Object.fromEntries(Object.keys(accessoryNames).map(k=>[k,!!a?.[k]]));
 export class Cloud {
  constructor(clientOverride=undefined){
   this.client=clientOverride!==undefined?clientOverride:(configured?createClient(SUPABASE_URL,SUPABASE_KEY):null);
@@ -106,6 +106,9 @@ export class Cloud {
   });
   for(const event of ['football_state','football_kick'])ch.on('broadcast',{event},({payload:p})=>{
    if(this.room===ch&&p&&this.members?.has(p.sid))this.onFootballMessage?.(event,p);
+  });
+  for(const event of ['pulse_fire','pulse_tag'])ch.on('broadcast',{event},({payload:p})=>{
+   if(this.room===ch&&p&&this.members?.has(p.sid))this.onPulseMessage?.(event,p);
   });
   ch.on('broadcast',{event:'claim'},({payload:p})=>{
    if(this.room!==ch||this.host!==this.sid||!this.body||!this.members?.has(p?.sid)||!vec(p?.pos)||!vec(p?.impulse))return;

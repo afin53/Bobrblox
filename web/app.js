@@ -1,5 +1,5 @@
 import {paint} from './art.js';
-import {defaults,palette} from './engine.js';
+import {defaults,palette,accessoryNames} from './engine.js';
 import {Game} from './game.js';
 import {staticApi} from './static-api.js';
 import {Cloud,configured,cleanAccessories} from './cloud.js';
@@ -42,7 +42,7 @@ function render(){
  let list=query?places.filter(p=>(p.name+' '+p.description+' '+p.category).toLowerCase().includes(query)):page==='recent'?recent.map(id=>places.find(p=>p.id===id)).filter(Boolean):places;
  html=`<h1 class="pageTitle">${query?'Результати пошуку':page==='recent'?'Нещодавні ігри':'Усі ігри'}</h1><p class="pageIntro">${query?'Пошук у доступних плейсах.':page==='recent'?'Плейси, які ти вже запускав.':'Обери плейс і вирушай у світ Boplox.'}</p>`+(list.length?cards(list):'<div class="empty">Нічого не знайдено.</div>');
  }else if(page==='avatar'){
- html=`<h1 class="pageTitle">Аватар</h1><p class="pageIntro">Налаштуй кольори частин свого R6-персонажа.</p><div class="avatarLayout"><div class="avatarPreview"><canvas data-art="avatar"></canvas></div><section class="panel"><h2>Кольори персонажа</h2>${Object.entries({head:'Голова',torso:'Тулуб',leftArm:'Ліва рука',rightArm:'Права рука',leftLeg:'Ліва нога',rightLeg:'Права нога'}).map(([k,l])=>`<div class="colorRow"><b>${l}</b><div class="swatches">${palette.map(c=>`<button class="swatch ${colors[k]===c?'selected':''}" style="background:${c}" data-part="${k}" data-color="${c}" aria-label="${l}: ${c}" aria-pressed="${colors[k]===c}"></button>`).join('')}</div></div>`).join('')}<h2 class="accessoryTitle">Аксесуари</h2><div class="accessories">${Object.entries({cap:'Кепочка',triangle:'Голова трикутник'}).map(([k,l])=>`<button class="secondary ${accessories[k]?'chosen':''}" data-accessory="${k}" aria-pressed="${!!accessories[k]}">${l}</button>`).join('')}</div><button id="resetColors" class="secondary">Скинути кольори</button></section></div>`;
+ html=`<h1 class="pageTitle">Аватар</h1><p class="pageIntro">Налаштуй кольори частин свого R6-персонажа.</p><div class="avatarLayout"><div class="avatarPreview"><canvas data-art="avatar"></canvas></div><section class="panel"><h2>Кольори персонажа</h2>${Object.entries({head:'Голова',torso:'Тулуб',leftArm:'Ліва рука',rightArm:'Права рука',leftLeg:'Ліва нога',rightLeg:'Права нога'}).map(([k,l])=>`<div class="colorRow"><b>${l}</b><div class="swatches">${palette.map(c=>`<button class="swatch ${colors[k]===c?'selected':''}" style="background:${c}" data-part="${k}" data-color="${c}" aria-label="${l}: ${c}" aria-pressed="${colors[k]===c}"></button>`).join('')}</div></div>`).join('')}<h2 class="accessoryTitle">Аксесуари</h2><div class="accessories">${Object.entries(accessoryNames).map(([k,l])=>`<button class="secondary ${accessories[k]?'chosen':''}" data-accessory="${k}" aria-pressed="${!!accessories[k]}">${l}</button>`).join('')}</div><button id="resetColors" class="secondary">Скинути кольори</button></section></div>`;
  }
  $('#main').innerHTML=html;icons($('#main'));drawArt();updateNetworkUI();
 }
@@ -55,7 +55,7 @@ $('#main').onclick=async e=>{
  let b=e.target.closest('button');if(!b)return;
  if(b.dataset.go)go(b.dataset.go);
  if(b.dataset.play)await launch(b.dataset.play);
- if(b.dataset.accessory){let k=b.dataset.accessory;accessories[k]=!accessories[k];await saveColors();render();}
+ if(b.dataset.accessory){let k=b.dataset.accessory;accessories[k]=!accessories[k];if(accessories[k]&&['cap','crown','headphones'].includes(k))for(const other of ['cap','crown','headphones'])if(other!==k)accessories[other]=false;await saveColors();render();}
  if(b.dataset.part){colors[b.dataset.part]=b.dataset.color;await saveColors();render();}
  if(b.id==='resetColors'){colors={...defaults};await saveColors();render();}
 };
@@ -76,7 +76,7 @@ async function launch(id){
  launching=true;
  try{
   const mod=await import(p.module),world=mod.createPlace();
-  $('#gameCanvas').hidden=false;$('#gameHud').hidden=false;$('#gameTitle').textContent=p.name;$('#gameHelp').textContent=world.football?'WASD — рух · F — удар по м’ячу · T — чат':world.drive?'E — сісти / вийти · WASD — керування · T — чат':world.dynamic?'Клік по помаранчевому блоку — передати володіння й штовхнути · WASD — рух':'WASD — рух · Space — стрибок · миша — камера';$('#pause').hidden=true;
+  $('#gameCanvas').hidden=false;$('#gameHud').hidden=false;$('#gameTitle').textContent=p.name;$('#gameHelp').textContent=world.pulse?'Клік — кольоровий імпульс · WASD — рух · T — чат':world.football?'WASD — рух · F — удар по м’ячу · T — чат':world.drive?'E — сісти / вийти · WASD — керування · T — чат':world.dynamic?'Клік по помаранчевому блоку — передати володіння й штовхнути · WASD — рух':'WASD — рух · Space — стрибок · миша — камера';$('#pause').hidden=true;
   await cloud.enter(id,user,world.dynamic);
   document.body.classList.add('playing');$('#playerLabels').hidden=false;game.start(world,colors,accessories);chat.start();updateNetworkUI();recent=[id,...recent.filter(x=>x!==id)].slice(0,20);store('boplox.recent',recent);
  }catch(e){document.body.classList.remove('playing');$('#gameCanvas').hidden=true;$('#gameHud').hidden=true;alert('Не вдалося відкрити плейс: '+e.message);}

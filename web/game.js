@@ -2,6 +2,7 @@ import {Renderer,box,avatar,defaults,turn,projectPoint} from './engine.js';
 import {carModel} from './car-model.js';
 import {driveStep,applyImpulse} from './driving.js';
 import {Football} from './football.js';
+import {PulseArena} from './pulse.js';
 function groundTint(a,b){const x=parseInt(a.slice(1),16),y=parseInt((b||a).slice(1),16);return '#'+[16,8,0].map(n=>Math.round(((x>>n)&255)*.75+((y>>n)&255)*.25).toString(16).padStart(2,'0')).join('');}
 function shadow(p,place,width=1.65,length=1.12){
  const ground=place.ground||{color:'#86ae86'},x=p[0],z=p[2];
@@ -33,6 +34,12 @@ export class Game{
   canvas.addEventListener('pointerdown',e=>{if(this.running&&!this.paused){this.down=[e.clientX,e.clientY];this.drag=e.clientX;this.dragY=e.clientY;canvas.setPointerCapture(e.pointerId);}});
   canvas.addEventListener('pointermove',e=>{if(this.drag==null)return;this.yaw-=(e.clientX-this.drag)*.006;this.pitch=Math.max(.18,Math.min(1.05,this.pitch+(e.clientY-this.dragY)*.005));this.drag=e.clientX;this.dragY=e.clientY;});
   canvas.addEventListener('pointerup',e=>{
+   if(this.arena&&this.down&&Math.hypot(e.clientX-this.down[0],e.clientY-this.down[1])<6&&this.view){
+    const q=projectPoint([this.pos[0],this.pos[1]+1.5,this.pos[2]],this.view,canvas.clientWidth,canvas.clientHeight);
+    if(q){const dx=e.clientX-q[0],dy=q[1]-e.clientY;
+     if(Math.hypot(dx,dy)>4)this.arena.fire(Math.atan2(dx*Math.cos(this.yaw)-dy*Math.sin(this.yaw),-dx*Math.sin(this.yaw)-dy*Math.cos(this.yaw)));
+     else this.arena.fire();}
+   }
    if(this.down&&Math.hypot(e.clientX-this.down[0],e.clientY-this.down[1])<6&&this.place?.dynamic&&this.view){
     let p=this.network?.body?.p,q=p&&projectPoint(p,this.view,canvas.clientWidth,canvas.clientHeight);
     if(q&&Math.hypot(e.clientX-q[0],e.clientY-q[1])<75){
@@ -48,10 +55,11 @@ export class Game{
   this.place=place;this.colors=colors||defaults;this.accessories=accessories;this.pos=[...place.spawn];this.vel=[0,0,0];this.facing=0;this.yaw=.55;this.pitch=.43;this.distance=8;this.hp=100;this.grounded=false;this.time=0;this.stepTimer=0;this.damageTimer=0;this.jump=false;this.keys.clear();this.paused=false;this.running=true;
   this.car=place.drive?{p:[...place.drive.spawn],yaw:Math.PI,speed:0,driving:false,checkpoint:0,laps:0}:null;
   this.football=place.football?new Football(this.network,this):null;
+  this.arena=place.pulse?new PulseArena(this.network,this):null;
   if(this.car){let hash=0;for(const c of this.network?.sid||'')hash=(hash*31+c.charCodeAt(0))>>>0;this.car.p[0]+=(hash%5-2)*2.7;this.pos=[this.car.p[0]+1.7,0,this.car.p[2]+3];}
   this.pushClock=0;this.npcs=(place.npcs||[]).map(n=>({...n,base:[...n.p]}));place.onEnter?.(this);this.last=performance.now();sound('click');requestAnimationFrame(t=>this.frame(t));
  }
- stop(){this.running=false;this.football?.stop();this.football=null;this.keys.clear();this.drag=null;}
+ stop(){this.running=false;this.football?.stop();this.football=null;this.arena?.stop();this.arena=null;document.getElementById('driveStatus').hidden=true;this.keys.clear();this.drag=null;}
  pause(v){this.paused=v;this.keys.clear();this.drag=null;}
  interact(){
   if(!this.car)return;
@@ -133,7 +141,9 @@ export class Game{
     box([cx-1,cy+.75,cz],[2.6,1.1,2.3],'#f3f8ff',{shape:'bevel'}),
     box([cx+1.5,cy+.48,cz],[2, .8,2],'#eff7ff',{shape:'bevel'}));
   }
-  blocks.push(...(this.place.parts||[]));
+  blocks.push(...(this.place.parts||[]).filter(b=>!b.hidden));
+  const status=document.getElementById('driveStatus');
+  if(this.arena||this.place.status){status.hidden=false;const msg=this.arena?'Мішені й теги · '+this.arena.score:this.place.status;if(status.textContent!==msg)status.textContent=msg;}
   for(const n of this.npcs){
    let nx=n.base[0]+Math.sin(this.time*.65)*n.radius,nz=n.base[2]+Math.cos(this.time*.65)*n.radius*.5,p=[nx,n.base[1],nz];
    blocks.push(...shadow(p,this.place));
@@ -158,6 +168,7 @@ export class Game{
   }
   if(this.place.dynamic&&this.network?.body)blocks.push(box(this.network.body.p,this.place.dynamic.s,this.place.dynamic.c,{shape:'bevel'}));
   if(this.football)blocks.push(...this.football.render());
+  if(this.arena)blocks.push(...this.arena.render());
   const team=this.football?.teamOf(this.network?.sid),colors=team==null?this.colors:{...this.colors,torso:team===0?'#ef6a64':'#5b9df4'};
   if(!this.car?.driving)blocks.push(...turn(avatar(this.pos,colors,this.time*10,speed,this.accessories),this.pos,this.facing));
   let d=this.distance,cp=Math.cos(this.pitch),eye=[x+Math.sin(this.yaw)*d*cp,y+1.65+Math.sin(this.pitch)*d,z+Math.cos(this.yaw)*d*cp];
@@ -175,5 +186,5 @@ export class Game{
   }
   document.getElementById('hp').textContent=this.hp;
  }
- frame(t){if(!this.running)return;let dt=Math.min(.04,(t-this.last)/1000);this.last=t;if(!this.paused)this.update(dt);this.football?.update(dt);this.network?.tick(dt,this);this.render();requestAnimationFrame(n=>this.frame(n));}
+ frame(t){if(!this.running)return;let dt=Math.min(.04,(t-this.last)/1000);this.last=t;if(!this.paused){this.update(dt);this.arena?.update(dt);}this.football?.update(dt);this.network?.tick(dt,this);this.render();requestAnimationFrame(n=>this.frame(n));}
 }

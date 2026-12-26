@@ -1,5 +1,6 @@
 export const palette = ['#f6c945','#ef6a64','#ff9854','#4dc8aa','#5b9df4','#9279e8','#f4f1df','#34435a'];
 export const defaults = {head:'#f6c945',torso:'#5b9df4',leftArm:'#f6c945',rightArm:'#f6c945',leftLeg:'#34435a',rightLeg:'#34435a'};
+export const accessoryNames={cap:'Кепочка',triangle:'Голова трикутник',crown:'Корона',headphones:'Навушники',halo:'Німб',backpack:'Рюкзак',wings:'Крила',scarf:'Шарф',visor:'Візор',antenna:'Антена'};
 const add=(a,b)=>a.map((v,i)=>v+b[i]), sub=(a,b)=>a.map((v,i)=>v-b[i]), mul=(a,n)=>a.map(v=>v*n), dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0), cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]], norm=a=>mul(a,1/(Math.hypot(...a)||1));
 const faces=[[[0,3,2,1],[0,0,-1]],[[4,5,6,7],[0,0,1]],[[0,4,7,3],[-1,0,0]],[[1,2,6,5],[1,0,0]],[[3,7,6,2],[0,1,0]],[[0,1,5,4],[0,-1,0]]];
 const prismFaces=[[[0,2,1],[0,0,-1]],[[3,4,5],[0,0,1]],[[0,3,5,2],norm([-1,.5,0])],[[1,2,5,4],norm([1,.5,0])],[[0,1,4,3],[0,-1,0]]];
@@ -137,6 +138,25 @@ export function avatar(pos,colors=defaults,phase=0,amount=0,accessories={}){
    part(0,top+.38,0,[.17,.07,.17],'#f6c945',0,'round'),
    part(0,top+.025,.48,[.83,.09,.58],'#ef6a64',0,'round'));
  }
+ const metal='#d7e5f3',gold='#f6c945',dark='#34435a',violet='#9279e8';
+ if(accessories.crown){
+  parts.push(part(0,3.12,0,[.94,.18,.88],gold,0,'round'));
+  for(let i=0;i<5;i++){let a=i*2*Math.PI/5;parts.push(part(Math.sin(a)*.34,3.32,Math.cos(a)*.34,[.18,.3,.18],gold,0,'prism'));}
+ }
+ if(accessories.headphones){
+  parts.push(part(0,3.07,0,[.9,.12,.15],dark,0,'bevel'));
+  for(const x of [-.49,.49])parts.push(part(x,2.67,0,[.18,.45,.38],violet,0,'bevel'),part(x*1.12,2.67,0,[.06,.24,.23],metal,0,'round'));
+ }
+ if(accessories.halo)for(let i=0;i<16;i++){let a=i*2*Math.PI/16;parts.push(part(Math.sin(a)*.5,3.53,Math.cos(a)*.5,[.19,.09,.19],gold,0,'round'));}
+ if(accessories.backpack)parts.push(part(0,1.83,-.48,[.82,.92,.43],violet,0,'bevel'),part(0,1.61,-.72,[.62,.37,.2],'#5b9df4',0,'bevel'),part(0,2.27,-.52,[.4,.12,.25],metal,0,'bevel'));
+ if(accessories.wings)for(const x of [-1,1]){
+  parts.push(part(x*.62,2.02,-.48,[.5,.77,.16],metal,-.3,'bevel'),
+   part(x*.95,2.18,-.52,[.32,.61,.14],'#a9c9ef',-.3,'bevel'),
+   part(x*1.19,2.34,-.55,[.23,.44,.12],metal,-.3,'bevel'));
+ }
+ if(accessories.scarf)parts.push(part(0,2.31,0,[1.02,.18,.66],'#ef6a64',0,'round'),part(.27,2.02,-.4,[.22,.52,.11],'#ff9854',-.25,'bevel'));
+ if(accessories.visor)parts.push(part(0,2.77,.43,[.82,.24,.12],'#4dc8aa',0,'bevel'),part(0,2.82,.5,[.61,.045,.035],metal));
+ if(accessories.antenna)parts.push(part(.38,3.19,0,[.08,.42,.08],metal,0,'round'),part(.38,3.44,0,[.2,.2,.2],'#4dc8aa',0,'sphere'));
  return parts;
 }
 export function stud(p,c,size=.3){return box(p,[size,.12,size],c,{shape:'round'});}

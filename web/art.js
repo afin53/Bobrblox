@@ -17,6 +17,13 @@ function island(){
  tiles(a,-4,-3,9,7,.19,'#72d596');return a;
 }
 export function scene(kind){
+ if(kind==='skyline'||kind==='crystals'||kind==='pulse'){
+  const c=kind==='skyline'?['#58c7b4','#6c9ded','#a18ae8']:kind==='crystals'?['#65e4c7','#b89bff','#e8c85c']:['#747bc3','#65e4c7','#ffb65d'];
+  const a=[B([0,-.6,0],[9,.8,7],'#455579'),B([0,-.12,0],[9,.2,7],c[0])];
+  for(let i=0;i<5;i++){let x=-3+i*1.5,y=.25+i*.25,z=Math.sin(i*1.7)*1.1;
+   a.push(B([x,y,z],[1.1,.4,1.3],c[i%3],{shape:'bevel'}),B([x,y+.35,z],[.3,.3,.3],c[(i+1)%3],{shape:'sphere'}));}
+  a.push(...avatar([0,.05,2]));return a;
+ }
  if(kind==='football'){
   const a=[B([0,-.5,0],[10,.9,7],'#476c55'),B([0,0,0],[9.8,.15,6.8],'#60a56c'),B([0,.09,0],[9,.02,.10],'#e8efda')];
   for(const x of [-3,3])a.push(B([x,1,-2],[.14,2,.14],'#eef3ef'));

@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {createPlace as skyline} from '../places/skyline.js';
+import {createPlace as crystals} from '../places/crystals.js';
+import {createPlace as pulse} from '../places/pulse.js';
+import {PulseArena} from '../web/pulse.js';
+import {cleanAccessories} from '../web/cloud.js';
+const s=skyline(),g={pos:[...s.spawn],vel:[0,0,0]};g.pos=[0,0,0];s.onUpdate(.1,g);
+assert.deepEqual(g.vel,[0,0,0]);assert(g.pos[1]>.8);
+const c=crystals(),gem=c.parts.find(p=>p.shape==='prism');g.pos=[gem.p[0],gem.p[1]-.6,gem.p[2]];c.onUpdate(.1,g);assert(gem.hidden);
+const target={p:[0,1.1,5],orb:{hidden:false},respawn:0};
+const game={pos:[0,0,0],facing:0,place:{parts:[],targets:[target]}};
+const arena=new PulseArena({sid:'local'},game);arena.fire();for(let i=0;i<30;i++)arena.update(.02);
+assert.equal(arena.score,1);assert(target.orb.hidden);
+assert(cleanAccessories({crown:true}).crown);assert(!cleanAccessories({unknown:true}).unknown);
+assert(pulse().targets.length===4);
+console.log('Skyline respawn, crystals, pulse targets and accessories passed.');
