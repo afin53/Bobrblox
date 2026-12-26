@@ -35,3 +35,15 @@ python3 -m http.server 8000 --directory _site
 ## SDK
 
 Офіційний Supabase JS SDK 2.121.0 уже зібраний у web/vendor/supabase.js. Для його перебудови встанови Node.js 22+, виконай `npm ci` і `npm run build` у tools/vendor. Ліцензії містяться у web/vendor.
+
+## Boplox Speedway і чат
+
+У плейсі Boplox Speedway натисни E біля машини, керуй WASD або стрілками. E виводить з машини. Збирай жовті контрольні точки. T відкриває чат плейсу, Enter надсилає повідомлення. Чат працює між підключеними гравцями й зникає після виходу.
+
+У Network Ownership Lab куб можна штовхати тілом або натиснути на нього. Мережевий стан та чат передаються через Supabase Realtime. Прототип довіряє клієнтам, тому для публічного запуску потрібні серверна перевірка команд, обмеження частоти й модерація чату.
+
+Модель автомобіля описано в [docs/CAR-ASSET.md](docs/CAR-ASSET.md). Тести можна запустити командами `node --experimental-default-type=module tests/network.mjs` та `node --experimental-default-type=module tests/driving.mjs`.
+
+Підтвердження пошти керується в Supabase Authentication → Sign In / Providers → Confirm email. Вимкнення дозволяє реєструвати чужі адреси. Для публічної гри рекомендовано ввімкнути підтвердження.
+
+Підтримка Turnstile у коді необов'язкова й за замовчуванням вимкнена. Для її активації створи віджет Cloudflare для домену afin53.github.io, впиши лише публічний Sitekey у `web/auth-config.js` та налаштуй Secret key у Supabase Authentication → Attack Protection → CAPTCHA. Секретний ключ не додавай до GitHub.

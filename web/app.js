@@ -3,6 +3,8 @@ import {defaults,palette} from './engine.js';
 import {Game} from './game.js';
 import {staticApi} from './static-api.js';
 import {Cloud,configured,cleanAccessories} from './cloud.js';
+import {setupChat} from './chat.js';
+import {showCaptcha,captchaToken,resetCaptcha} from './captcha.js';
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const paths={
  search:'<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>',
@@ -66,6 +68,7 @@ async function saveColors(){
  }catch(e){alert('Не вдалося зберегти: '+e.message);}
 }
 const game=new Game($('#gameCanvas'));game.network=cloud;
+const chat=setupChat(game,cloud);
 let launching=false;
 async function launch(id){
  const p=places.find(x=>x.id===id);if(!p||launching)return;
@@ -73,9 +76,9 @@ async function launch(id){
  launching=true;
  try{
   const mod=await import(p.module),world=mod.createPlace();
-  $('#gameCanvas').hidden=false;$('#gameHud').hidden=false;$('#gameTitle').textContent=p.name;$('#gameHelp').textContent=world.dynamic?'Клік по помаранчевому блоку — передати володіння й штовхнути · WASD — рух':'WASD — рух · Space — стрибок · миша — камера';$('#pause').hidden=true;
-  await cloud.enter(id,user);cloud.initBody(world.dynamic);
-  document.body.classList.add('playing');$('#playerLabels').hidden=false;game.start(world,colors,accessories);updateNetworkUI();recent=[id,...recent.filter(x=>x!==id)].slice(0,20);store('boplox.recent',recent);
+  $('#gameCanvas').hidden=false;$('#gameHud').hidden=false;$('#gameTitle').textContent=p.name;$('#gameHelp').textContent=world.drive?'E — сісти / вийти · WASD — керування · T — чат':world.dynamic?'Клік по помаранчевому блоку — передати володіння й штовхнути · WASD — рух':'WASD — рух · Space — стрибок · миша — камера';$('#pause').hidden=true;
+  await cloud.enter(id,user,world.dynamic);
+  document.body.classList.add('playing');$('#playerLabels').hidden=false;game.start(world,colors,accessories);chat.start();updateNetworkUI();recent=[id,...recent.filter(x=>x!==id)].slice(0,20);store('boplox.recent',recent);
  }catch(e){document.body.classList.remove('playing');$('#gameCanvas').hidden=true;$('#gameHud').hidden=true;alert('Не вдалося відкрити плейс: '+e.message);}
  finally{launching=false;}
 }
@@ -83,7 +86,7 @@ function pause(){if(!game.running)return;game.pause(true);$('#pause').hidden=fal
 game.onMenu=()=>{$('#pause').hidden?pause():resume();};
 function resume(){game.pause(false);$('#pause').hidden=true;}
 $('#gameMenuButton').onclick=pause;$('#resume').onclick=resume;
-$('#leave').onclick=()=>{game.stop();cloud.exit();$('#playerLabels').hidden=true;$('#roster').hidden=true;document.body.classList.remove('playing');$('#pause').hidden=true;$('#gameCanvas').hidden=true;$('#gameHud').hidden=true;render();};
+$('#leave').onclick=()=>{game.stop();chat.stop();cloud.exit();$('#driveStatus').hidden=true;$('#playerLabels').hidden=true;$('#roster').hidden=true;document.body.classList.remove('playing');$('#pause').hidden=true;$('#gameCanvas').hidden=true;$('#gameHud').hidden=true;render();};
 let mode='login';
 function authMode(m){
  mode=m;let reg=m==='register';
@@ -96,6 +99,7 @@ function authMode(m){
  $('#emailField').hidden=!configured;$('#authForm [name=email]').required=configured;
  if(globalThis.BOPLOX_STATIC&&!configured)$('#authHint').textContent='Демо-акаунт лише в цьому браузері. Не використовуй справжній пароль.';
  $('#authError').textContent='';$('#authForm [name=password]').autocomplete=reg?'new-password':'current-password';
+ resetCaptcha();requestAnimationFrame(()=>showCaptcha().catch(e=>{$('#authError').textContent=e.message;}));
 }
 function accountUI(){$('#accountName').textContent=user?user.username:'Увійти';}
 function acceptUser(u){
@@ -118,12 +122,12 @@ $('#authForm').onsubmit=async e=>{
  e.preventDefault();const f=new FormData(e.target);$('#authSubmit').disabled=true;
  try{
   if(mode==='register')store('boplox.guestColors',colors);
-  const args={username:f.get('username'),email:f.get('email'),password:f.get('password'),colors};
+  const args={username:f.get('username'),email:f.get('email'),password:f.get('password'),colors,captchaToken:configured?captchaToken():undefined};
   const out=configured?await cloud.auth(mode,args):await api(mode,args);
   if(out.confirm){$('#authError').textContent='Перевір пошту й підтвердь адресу, потім увійди.';authMode('login');$('#authError').textContent='Перевір пошту й підтвердь адресу, потім увійди.';return;}
   acceptUser(out.user);store('boplox.colors',colors);$('#auth').close();e.target.reset();render();
   let id=pendingPlace;pendingPlace=null;if(id)await launch(id);
- }catch(err){$('#authError').textContent=err.message;}finally{$('#authSubmit').disabled=false;}
+ }catch(err){$('#authError').textContent=err.message;}finally{resetCaptcha();$('#authSubmit').disabled=false;}
 };
 function updateNetworkUI(){
  const online=cloud.status==='online';

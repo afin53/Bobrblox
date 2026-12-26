@@ -17,3 +17,16 @@ body.playing{overflow:hidden}#gameCanvas{touch-action:none}
 #roster{position:fixed;z-index:7;right:18px;top:78px;width:230px;background:#172132ed;border:1px solid #52627a;border-radius:12px;padding:15px;color:var(--text)}#rosterList div{padding:8px 0;border-bottom:1px solid #364052;overflow-wrap:anywhere}#roster small{color:var(--muted);display:block;margin-top:10px}
 #playerLabels{position:fixed;inset:0;z-index:6;pointer-events:none;overflow:hidden}#playerLabels span{position:absolute;top:0;left:0;background:#172132c9;border-radius:6px;padding:4px 8px;font-size:12px;font-weight:700;color:white;white-space:nowrap}
 @media(max-width:700px){.onlineBadge{padding:6px;font-size:11px;gap:4px}.onlineBadge .statusDot{width:6px;height:6px}.liveSide{display:none}.gameInfo small{display:none}.rosterButton{padding:8px}.top .search{min-width:45px}.top .account{font-size:12px}}
+.art.drive{background:radial-gradient(ellipse at center,#5185a3,#253d5b)}
+#chatToggle,#chatPanel,#driveStatus{position:fixed;z-index:7;background:#172132ed;border:1px solid #52627a;border-radius:12px;color:#f1f4fa}
+#chatToggle{left:18px;bottom:18px;padding:10px 14px;font-weight:700}
+#chatPanel{left:18px;bottom:68px;width:min(340px,calc(100vw - 36px));padding:14px;box-shadow:0 10px 30px #0005}
+#chatPanel header,#chatForm{display:flex;align-items:center;gap:8px}
+#chatPanel header{justify-content:space-between}#chatClose{font-size:22px;color:#aeb9ca}
+#chatLog{height:150px;overflow:auto;overflow-wrap:anywhere;margin:10px 0;color:#dce5f1;font-size:13px}
+#chatLog div{margin:5px 0}#chatLog b{color:#c4f45a}
+#chatForm input{min-width:0;flex:1;padding:9px;border:1px solid #455168;border-radius:7px;background:#101722;color:white}
+#chatForm button{background:#c4f45a;color:#172132;border-radius:7px;padding:9px}
+#chatHint{color:#aeb9ca;font-size:11px}
+#driveStatus{right:18px;bottom:18px;padding:10px 13px;font-weight:700;font-size:13px}
+#captchaBox{min-height:65px;overflow:hidden;margin:12px 0}

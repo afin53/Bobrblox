@@ -13,9 +13,12 @@
 <label id="usernameField">Нікнейм<input name="username" autocomplete="username" required minlength="3" maxlength="20" placeholder="Наприклад, BlockHero"></label>
 <label id="emailField" hidden>Електронна пошта<input name="email" type="email" autocomplete="email" placeholder="you@example.com"></label>
 <label>Пароль<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128" placeholder="Щонайменше 8 символів"></label>
-<div id="authError" role="alert"></div><button class="primary" type="submit" id="authSubmit">Увійти</button><button type="button" class="textButton" id="authSwitch">Створити обліковий запис</button></form></dialog>
+<div id="captchaBox" hidden></div><div id="authError" role="alert"></div><button class="primary" type="submit" id="authSubmit">Увійти</button><button type="button" class="textButton" id="authSwitch">Створити обліковий запис</button></form></dialog>
 <canvas id="gameCanvas" hidden></canvas>
 <div id="gameHud" hidden><button id="gameMenuButton" aria-label="Меню Boplox"><span class="mark"></span></button><div class="gameInfo"><b id="gameTitle"></b><small id="ownershipStatus" hidden></small><small id="gameHelp">WASD — рух · Space — стрибок · миша — камера</small></div><button id="rosterButton" class="rosterButton">Гравці <span id="roomCount">0</span></button><div class="health">HP <span id="hp">100</span></div></div>
 <div id="playerLabels" hidden></div><div id="roster" hidden><b>Гравці на плейсі</b><div id="rosterList"></div><small>Tab — закрити</small></div>
+<button id="chatToggle" hidden>Чат · T</button>
+<section id="chatPanel" hidden aria-label="Ігровий чат"><header><b>Чат плейсу</b><button id="chatClose" aria-label="Закрити чат">×</button></header><div id="chatLog" role="log" aria-live="polite"></div><form id="chatForm"><input id="chatInput" maxlength="160" autocomplete="off" placeholder="Напиши повідомлення…" aria-label="Повідомлення"><button type="submit">➤</button></form><small id="chatHint"></small></section>
+<div id="driveStatus" hidden></div>
 <div id="pause" hidden><div class="pauseBox"><div class="eyebrow">BOPLOX</div><h2>Меню гри</h2><button id="resume" class="primary">Продовжити</button><button id="leave" class="secondary">Вийти з гри</button></div></div>
 <script type="module" src="/web/app.js"></script></body></html>

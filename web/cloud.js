@@ -19,11 +19,11 @@ export class Cloud {
   const {data,error}=await this.client.from('boplox_profiles').select('username,colors,accessories').single();
   if(error)throw error;return {username:data.username,colors:cleanColors(data.colors),accessories:cleanAccessories(data.accessories)};
  }
- async auth(mode,{email,password,username}){
+ async auth(mode,{email,password,username,captchaToken}){
   const auth=this.client.auth;
   const result=mode==='register'
-   ?await auth.signUp({email,password,options:{data:{username},emailRedirectTo:location.origin+location.pathname}})
-   :await auth.signInWithPassword({email,password});
+   ?await auth.signUp({email,password,options:{data:{username},captchaToken,emailRedirectTo:location.origin+location.pathname}})
+   :await auth.signInWithPassword({email,password,options:{captchaToken}});
   if(result.error)throw result.error;
   if(!result.data.session)return {confirm:true};
   return {user:await this.profile()};
@@ -60,8 +60,8 @@ export class Cloud {
  presence(){return {sid:this.sid,joined:this.joined,name:this.profileData?.username||'Player',colors:cleanColors(this.profileData?.colors),accessories:cleanAccessories(this.profileData?.accessories),place:this.placeId};}
  async setProfile(profile){this.profileData=profile;if(this.lobby)await this.lobby.track(this.presence());if(this.room)await this.room.track(this.presence());}
  send(ch,event,payload){if(ch)ch.send({type:'broadcast',event,payload}).catch(()=>{});}
- async enter(id,profile){
-  await this.exit();this.placeId=id;
+ async enter(id,profile,body=null){
+  await this.exit();this.placeId=id;this.initBody(body);
   if(!this.client||!profile)return;
   this.profileData=profile;if(this.lobby)await this.lobby.track(this.presence());
   this.epoch=0;this.owner=null;this.host=null;this.body=null;this.peers.clear();this.ready=false;this.sendClock=0;
@@ -80,7 +80,14 @@ export class Cloud {
   ch.on('broadcast',{event:'move'},({payload:p})=>{
    if(this.room!==ch||!p||p.sid===this.sid||!this.members?.has(p.sid)||!vec(p.p)||!Number.isFinite(p.yaw))return;
    const m=this.members.get(p.sid),old=this.peers.get(p.sid);
-   this.peers.set(p.sid,{...m,colors:cleanColors(m.colors),accessories:cleanAccessories(m.accessories),target:p.p,pos:old?.pos||[...p.p],yaw:old?.yaw??p.yaw,targetYaw:p.yaw,speed:Math.max(0,Math.min(1,Number(p.speed)||0))});
+   const car=p.car&&vec(p.car.p)&&Number.isFinite(p.car.yaw)?{p:[...p.car.p],yaw:p.car.yaw,driving:!!p.car.driving}:null;
+   const carTarget=car?{...car}:null;
+   if(car&&old?.car){car.p=[...old.car.p];car.yaw=old.car.yaw;}
+   this.peers.set(p.sid,{...m,car,carTarget,colors:cleanColors(m.colors),accessories:cleanAccessories(m.accessories),target:p.p,pos:old?.pos||[...p.p],yaw:old?.yaw??p.yaw,targetYaw:p.yaw,speed:Math.max(0,Math.min(1,Number(p.speed)||0))});
+  });
+  ch.on('broadcast',{event:'chat'},({payload:p})=>{
+   if(this.room!==ch||!p||p.sid===this.sid||!this.members?.has(p.sid)||typeof p.text!=='string')return;
+   const text=p.text.trim().slice(0,160);if(text)this.onChat?.({name:this.members.get(p.sid).name||'Player',text});
   });
   ch.on('broadcast',{event:'claim'},({payload:p})=>{
    if(this.room!==ch||this.host!==this.sid||!this.body||!this.members?.has(p?.sid)||!vec(p?.pos)||!vec(p?.impulse))return;
@@ -123,18 +130,29 @@ export class Cloud {
   if(this.host===this.sid)this.grant(this.sid,{p:this.body.p,v:impulse});
   else this.send(this.room,'claim',{sid:this.sid,pos,impulse});
  }
+ chat(text){
+  text=String(text).trim().slice(0,160);
+  const now=Date.now();
+  if(!text||now-(this.lastChat||0)<1000)return false;
+  if(!this.room||!this.ready)return false;
+  this.lastChat=now;this.send(this.room,'chat',{sid:this.sid,text});
+  this.onChat?.({name:this.profileData?.username||'Ти',text});return true;
+ }
  tick(dt,game){
   this.localPos=game.pos;
   for(const peer of this.peers.values()){
    const k=1-Math.exp(-dt*12);peer.pos=peer.pos.map((v,i)=>v+(peer.target[i]-v)*k);
    const d=Math.atan2(Math.sin(peer.targetYaw-peer.yaw),Math.cos(peer.targetYaw-peer.yaw));peer.yaw+=d*k;
+   if(peer.car&&peer.carTarget){peer.car.p=peer.car.p.map((v,i)=>v+(peer.carTarget.p[i]-v)*k);
+    const d=Math.atan2(Math.sin(peer.carTarget.yaw-peer.car.yaw),Math.cos(peer.carTarget.yaw-peer.car.yaw));peer.car.yaw+=d*k;}
   }
   if(this.initial&&this.body&&(!this.room||this.owner===this.sid))stepBody(this.body,dt,this.initial.s,game.place.parts||[]);
   if(!this.room||!this.ready)return;
   this.sendClock=(this.sendClock||0)+dt;
   if(this.sendClock<.1)return;this.sendClock=0;
-  this.send(this.room,'move',{sid:this.sid,p:game.pos,yaw:game.facing,speed:Math.min(1,Math.hypot(game.vel[0],game.vel[2])/5.4)});
-  if(this.host===this.sid&&this.body&&Math.random()<.05)this.send(this.room,'grant',this.grantData());
+  this.send(this.room,'move',{sid:this.sid,p:game.pos,yaw:game.facing,speed:Math.min(1,Math.hypot(game.vel[0],game.vel[2])/5.4),car:game.car?{p:game.car.p,yaw:game.car.yaw,driving:game.car.driving}:null});
+  this.grantClock=(this.grantClock||0)+.1;
+  if(this.host===this.sid&&this.body&&this.grantClock>=1){this.grantClock=0;this.send(this.room,'grant',this.grantData());}
   if(this.initial&&this.body&&this.owner===this.sid)this.send(this.room,'body',{sid:this.sid,epoch:this.epoch,...this.body});
  }
  async exit(){

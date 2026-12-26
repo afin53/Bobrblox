@@ -1,4 +1,5 @@
 import {box,stud,avatar,defaults,Renderer} from './engine.js';
+import {carModel} from './car-model.js';
 const B=box;
 function tiles(arr,x,z,n,m,y,c,step=1){
  for(let i=0;i<n;i++)for(let j=0;j<m;j++)arr.push(stud([x+i*step,y,z+j*step],c,.38));
@@ -16,6 +17,11 @@ function island(){
  tiles(a,-4,-3,9,7,.19,'#72d596');return a;
 }
 export function scene(kind){
+ if(kind==='drive'){
+  const a=[B([0,-.5,0],[10,.9,7],'#637c67'),B([0,-.01,0],[9.8,.12,6.8],'#465364'),carModel([0,.06,0],-.65)];
+  for(let x=-4;x<=4;x+=2)a.push(B([x,.07,-2.6],[.9,.04,.12],'#f2c550'));
+  return a;
+ }
  if(kind==='hero'||kind==='lab'){
  let a=island();tree(a,-3,.2,-2);tree(a,-3,.2,.2);
  a.push(B([1,.28,0],[3.3,.18,2.5],'#f3c761'));

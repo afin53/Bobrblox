@@ -84,10 +84,11 @@ class CanvasRenderer {
   for(const b of boxes){
    const [x,y,z]=b.p,[sx,sy,sz]=b.s.map(v=>v/2),a=b.rx||0,co=Math.cos(a),si=Math.sin(a),ry=b.ry||0,cy=Math.cos(ry),ss=Math.sin(ry);
    const rot=v=>{let yy=v[1]*co-v[2]*si,zz=v[1]*si+v[2]*co;return [v[0]*cy+zz*ss,yy,-v[0]*ss+zz*cy];};
-   const mesh=meshFor(sx,sy,sz,b.shape),verts=mesh.verts.map(v=>add([x,y,z],rot(v)));
+   const mesh=b.mesh||meshFor(sx,sy,sz,b.shape),verts=mesh.verts.map(v=>add([x,y,z],rot(v)));
    const pv=verts.map(project);
    let rgb=this.cache.get(b.c);if(!rgb){let n=parseInt(b.c.slice(1),16);rgb=[n>>16,(n>>8)&255,n&255];this.cache.set(b.c,rgb);}
-   for(const [ids,n0] of mesh.polys){
+   for(const [ids,n0,faceColor] of mesh.polys){
+    if(faceColor){let n=parseInt(faceColor.slice(1),16);rgb=[n>>16,(n>>8)&255,n&255];}
     let n=rot(n0),center=mul(ids.map(i=>verts[i]).reduce(add,[0,0,0]),1/ids.length);
     if(dot(n,sub(eye,center))<=0||ids.some(i=>pv[i][2]<.15))continue;
     let k=.62+.38*Math.max(0,dot(n,light)),r=Math.round(rgb[0]*k),g=Math.round(rgb[1]*k),bl=Math.round(rgb[2]*k),color=(255<<24)|(bl<<16)|(g<<8)|r;
@@ -99,16 +100,17 @@ class CanvasRenderer {
 }
 export const box=(p,s,c,extra={})=>({p,s,c,...extra});
 export function avatar(pos,colors=defaults,phase=0,amount=0,accessories={}){
- let [x,y,z]=pos, swing=Math.sin(phase)*.65*amount;
+ let [x,y,z]=pos, swing=Math.sin(phase)*.66*amount;
  const part=(dx,dy,dz,s,c,rx=0,shape)=>box([x+dx,y+dy,z+dz],s,c,{rx,shape});
+ const limb=(dx,hip,length,c,angle,width,depth)=>part(dx,hip-Math.cos(angle)*length/2,-Math.sin(angle)*length/2,[width,length,depth],c,angle,'bevel');
  const triangle=!!accessories.triangle;
  const parts=[
  triangle?part(0,2.7,0,[1.24,1.16,.82],colors.head,0,'prism'):part(0,2.65,0,[.84,.78,.78],colors.head,0,'bevel'),
  part(0,1.83,0,[1.02,.94,.52],colors.torso,0,'bevel'),
- part(-.77,1.83,0,[.46,.94,.5],colors.leftArm,swing,'bevel'),
- part(.77,1.83,0,[.46,.94,.5],colors.rightArm,-swing,'bevel'),
- part(-.26,.72,0,[.49,1.42,.52],colors.leftLeg,-swing,'bevel'),
- part(.26,.72,0,[.49,1.42,.52],colors.rightLeg,swing,'bevel'),
+ limb(-.77,2.30,.94,colors.leftArm,swing,.46,.5),
+ limb(.77,2.30,.94,colors.rightArm,-swing,.46,.5),
+ limb(-.26,1.43,1.42,colors.leftLeg,-swing,.49,.52),
+ limb(.26,1.43,1.42,colors.rightLeg,swing,.49,.52),
  part(-.13,2.73,triangle ? .417 : .397,[.075,.11,.025],'#263044'),
  part(.13,2.73,triangle ? .417 : .397,[.075,.11,.025],'#263044'),
  part(0,2.52,triangle ? .418 : .398,[.2,.045,.025],'#263044'),
@@ -170,12 +172,14 @@ class GLRenderer {
   for(const b of boxes){
    const [x,y,z]=b.p,[sx,sy,sz]=b.s.map(v=>v/2),a=b.rx||0,co=Math.cos(a),si=Math.sin(a),ry=b.ry||0,cy=Math.cos(ry),ss=Math.sin(ry);
    const rot=v=>{let yy=v[1]*co-v[2]*si,zz=v[1]*si+v[2]*co;return [v[0]*cy+zz*ss,yy,-v[0]*ss+zz*cy];};
-   const mesh=meshFor(sx,sy,sz,b.shape),verts=mesh.verts.map(v=>add([x,y,z],rot(v)));
+   const mesh=b.mesh||meshFor(sx,sy,sz,b.shape),verts=mesh.verts.map(v=>add([x,y,z],rot(v)));
    let rgb=this.cache.get(b.c);if(!rgb){let n=parseInt(b.c.slice(1),16);rgb=[n>>16,(n>>8)&255,n&255].map(v=>v/255);this.cache.set(b.c,rgb);}
-   for(const [ids,n0] of mesh.polys){
+   for(const [ids,n0,faceColor] of mesh.polys){
     let n=rot(n0),center=mul(ids.map(i=>verts[i]).reduce(add,[0,0,0]),1/ids.length);
     if(dot(n,sub(eye,center))<=0)continue;
-    let k=.62+.38*Math.max(0,dot(n,light)),color=rgb.map(v=>Math.min(1,v*k));
+    let faceRgb=rgb;
+    if(faceColor){faceRgb=this.cache.get(faceColor);if(!faceRgb){let n=parseInt(faceColor.slice(1),16);faceRgb=[n>>16,(n>>8)&255,n&255].map(v=>v/255);this.cache.set(faceColor,faceRgb);}}
+    let k=.62+.38*Math.max(0,dot(n,light)),color=faceRgb.map(v=>Math.min(1,v*k));
     for(let j=1;j<ids.length-1;j++)for(const k of [0,j,j+1])data.push(...verts[ids[k]],...color);
    }
   }

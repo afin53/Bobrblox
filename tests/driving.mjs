@@ -1,0 +1,13 @@
+import assert from 'node:assert/strict';
+import {driveStep} from '../web/driving.js';
+import {createPlace} from '../places/drive.js';
+const place=createPlace(),car={p:[0,0,6],yaw:Math.PI,speed:0,checkpoint:0,laps:0};
+for(let i=0;i<60;i++)driveStep(car,1/60,{throttle:1,steer:0},place);
+assert(car.p[2]<1&&car.speed>0);
+const yaw=car.yaw;for(let i=0;i<20;i++)driveStep(car,1/60,{throttle:1,steer:1},place);
+assert(car.yaw>yaw);
+car.p=[0,0,-28];car.speed=0;driveStep(car,1/60,{throttle:0,steer:0},place);
+assert.equal(car.checkpoint,1);
+car.p=[46,0,0];car.yaw=Math.PI/2;car.speed=20;driveStep(car,1,{throttle:1,steer:0},place);
+assert.equal(car.p[0],46);assert(car.speed<0);
+console.log('Driving, steering, checkpoints and collision passed.');
