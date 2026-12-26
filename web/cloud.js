@@ -95,7 +95,7 @@ export class Cloud {
    const car=p.car&&vec(p.car.p)&&Number.isFinite(p.car.yaw)?{p:[...p.car.p],yaw:p.car.yaw,driving:!!p.car.driving,speed:Math.max(-12,Math.min(25,Number(p.car.speed)||0)),side:Math.max(-12,Math.min(12,Number(p.car.side)||0))}:null;
    const carTarget=car?{...car}:null;
    if(car&&old?.car){car.p=[...old.car.p];car.yaw=old.car.yaw;}
-   this.peers.set(p.sid,{...m,car,carTarget,colors:cleanColors(m.colors),accessories:cleanAccessories(m.accessories),target:p.p,pos:old?.pos||[...p.p],yaw:old?.yaw??p.yaw,targetYaw:p.yaw,speed:Math.max(0,Math.min(1,Number(p.speed)||0))});
+   this.peers.set(p.sid,{...m,car,carTarget,colors:cleanColors(m.colors),accessories:cleanAccessories(m.accessories),target:p.p,pos:old?.pos||[...p.p],yaw:old?.yaw??p.yaw,targetYaw:p.yaw,sitTarget:Math.max(0,Math.min(1,Number(p.sit)||0)),sitPose:old?.sitPose||0,speed:Math.max(0,Math.min(1,Number(p.speed)||0))});
   });
   ch.on('broadcast',{event:'chat'},({payload:p})=>{
    if(this.room!==ch||!p||p.sid===this.sid||!this.members?.has(p.sid)||typeof p.text!=='string')return;
@@ -166,6 +166,7 @@ export class Cloud {
   this.localPos=game.pos;
   for(const peer of this.peers.values()){
    const k=1-Math.exp(-dt*12);peer.pos=peer.pos.map((v,i)=>v+(peer.target[i]-v)*k);
+   peer.sitPose+=(peer.sitTarget-peer.sitPose)*k;
    const d=Math.atan2(Math.sin(peer.targetYaw-peer.yaw),Math.cos(peer.targetYaw-peer.yaw));peer.yaw+=d*k;
    if(peer.car&&peer.carTarget){peer.car.p=peer.car.p.map((v,i)=>v+(peer.carTarget.p[i]-v)*k);
     const d=Math.atan2(Math.sin(peer.carTarget.yaw-peer.car.yaw),Math.cos(peer.carTarget.yaw-peer.car.yaw));peer.car.yaw+=d*k;}
@@ -174,7 +175,7 @@ export class Cloud {
   if(!this.room||!this.ready)return;
   this.sendClock=(this.sendClock||0)+dt;
   if(this.sendClock<.1)return;this.sendClock=0;
-  this.send(this.room,'move',{sid:this.sid,p:game.pos,yaw:game.facing,speed:Math.min(1,Math.hypot(game.vel[0],game.vel[2])/5.4),car:game.car?{p:game.car.p,yaw:game.car.yaw,driving:game.car.driving,speed:game.car.speed||0,side:game.car.side||0}:null});
+  this.send(this.room,'move',{sid:this.sid,p:game.pos,yaw:game.facing,sit:game.sitPose||0,speed:Math.min(1,Math.hypot(game.vel[0],game.vel[2])/5.4),car:game.car?{p:game.car.p,yaw:game.car.yaw,driving:game.car.driving,speed:game.car.speed||0,side:game.car.side||0}:null});
   this.grantClock=(this.grantClock||0)+.1;
   if(this.host===this.sid&&this.body&&this.grantClock>=1){this.grantClock=0;this.send(this.room,'grant',this.grantData());}
   if(this.initial&&this.body&&this.owner===this.sid)this.send(this.room,'body',{sid:this.sid,epoch:this.epoch,...this.body});

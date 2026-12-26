@@ -18,8 +18,8 @@ export function validate(raw){
   if(!b||!Array.isArray(b.s)||b.s.length!==3||!b.s.every(n=>Number.isFinite(n)&&n>=.05&&n<=50))throw Error('Некоректний розмір частини.');
   return {p:vec(b.p,[0,0,0]),s:[...b.s],c:color(b.c,'#879cc6'),shape:shapes.includes(b.shape)?b.shape:'box',decor:!!b.decor,damage:!!b.damage};
  });
- const rules=(Array.isArray(raw.rules)?raw.rules:[]).slice(0,50).filter(r=>r&&['collect','checkpoint','teleport'].includes(r.type)).map(r=>({
-  type:r.type,p:vec(r.p,[0,0,0]),to:vec(r.to,[0,0,0]),radius:Math.max(.5,Math.min(5,Number(r.radius)||1.5))
+ const rules=(Array.isArray(raw.rules)?raw.rules:[]).slice(0,50).filter(r=>r&&['collect','checkpoint','teleport','sit'].includes(r.type)).map(r=>({
+  type:r.type,p:vec(r.p,[0,0,0]),to:vec(r.to,[0,0,0]),yaw:Number.isFinite(r.yaw)?r.yaw:0,radius:Math.max(.5,Math.min(5,Number(r.radius)||1.5))
  }));
  return {name:raw.name.trim().slice(0,40),description:String(raw.description||'Карта Studio').slice(0,140),spawn:vec(raw.spawn,[0,0,8]),ground:color(raw.ground,'#83ad72'),parts,rules,thumbnail:image(raw.thumbnail)};
 }
@@ -32,7 +32,7 @@ export function createLocalPlace(raw){
  const rules=m.rules.map(r=>({...r,used:false}));
  for(const r of rules)if(r.type==='collect')parts.push({p:[...r.p],s:[.55,.8,.55],c:'#f6c945',shape:'prism',decor:true,rule:r});
  let spawn=[...m.spawn],cool=0,count=0;
- return {spawn:[...spawn],ground:{size:100,color:m.ground,grid:'#769f69'},parts,npcs:[],
+ return {spawn:[...spawn],seats:rules.filter(r=>r.type==='sit').map(r=>({p:r.p,yaw:r.yaw,radius:r.radius})),ground:{size:100,color:m.ground,grid:'#769f69'},parts,npcs:[],
   onUpdate(dt,g){
    cool=Math.max(0,cool-dt);
    for(const r of rules){
@@ -49,7 +49,7 @@ export function createLocalPlace(raw){
 }
 export const masterPrompt=`Створи оригінальну карту для Boplox Studio. Поверни лише валідний JSON без Markdown за цим прикладом:
 ${JSON.stringify(example,null,2)}
-Зроби цікаву карту з чітким спавном, маршрутами, кольорами HEX і деталями. Координати p і spawn мають порядок [x,y,z], s — повні розміри. Земля на y=0, межі світу від -49 до 49. До 250 частин. shape може бути box, bevel, round або prism. decor=true вимикає колізію, damage=true завдає шкоди. Додай rules типів collect, checkpoint або teleport з p, radius та для teleport також to. Для checkpoint p — позиція ніг після відродження. Розмісти об’єкти без перекриття спавну. Не додавай HTML, JavaScript чи зовнішні посилання. Окремо опиши ідею обкладинки у форматі 16:9.`;
+Зроби цікаву карту з чітким спавном, маршрутами, кольорами HEX і деталями. Координати p і spawn мають порядок [x,y,z], s — повні розміри. Земля на y=0, межі світу від -49 до 49. До 250 частин. shape може бути box, bevel, round або prism. decor=true вимикає колізію, damage=true завдає шкоди. Додай rules типів collect, checkpoint, teleport або sit з p, radius та для teleport також to, для sit можна вказати yaw у радіанах. Для checkpoint p — позиція ніг після відродження. Розмісти об’єкти без перекриття спавну. Не додавай HTML, JavaScript чи зовнішні посилання. Окремо опиши ідею обкладинки у форматі 16:9.`;
 export function studioHTML(list){
  return `<h1 class="pageTitle">Boplox Studio</h1><p class="pageIntro">Створюй карти з JSON, додавай обкладинки та тестуй їх у цьому браузері.</p>
  <section class="panel studioPanel"><h2>Промпт для нейромережі</h2><p>Скопіюй промпт, встав у нейромережу та перенеси отриманий JSON у редактор.</p><button id="copyPrompt" class="primary">Скопіювати промпт</button></section>

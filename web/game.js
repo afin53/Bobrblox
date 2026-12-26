@@ -62,7 +62,7 @@ export class Game{
   canvas.addEventListener('wheel',e=>{if(this.running){e.preventDefault();this.distance=Math.max(5,Math.min(15,this.distance+e.deltaY*.012));}},{passive:false});
  }
  start(place,colors,accessories={}){
-  this.firstPerson=!!place.pulse;document.body.classList.toggle('firstPerson',this.firstPerson);this.place=place;this.colors=colors||defaults;this.accessories=accessories;this.pos=[...place.spawn];this.vel=[0,0,0];this.facing=0;this.yaw=.55;this.pitch=this.firstPerson?0:.43;this.distance=8;this.hp=100;this.grounded=false;this.time=0;this.stepTimer=0;this.damageTimer=0;this.jump=false;this.keys.clear();this.paused=false;this.running=true;
+  this.seat=null;this.sitPose=0;this.firstPerson=!!place.pulse;document.body.classList.toggle('firstPerson',this.firstPerson);this.place=place;this.colors=colors||defaults;this.accessories=accessories;this.pos=[...place.spawn];this.vel=[0,0,0];this.facing=0;this.yaw=.55;this.pitch=this.firstPerson?0:.43;this.distance=8;this.hp=100;this.grounded=false;this.time=0;this.stepTimer=0;this.damageTimer=0;this.jump=false;this.keys.clear();this.paused=false;this.running=true;
   this.car=place.drive?{p:[...place.drive.spawn],yaw:Math.PI,speed:0,driving:false,checkpoint:0,laps:0}:null;
   this.football=place.football?new Football(this.network,this):null;
   this.arena=place.pulse?new PulseArena(this.network,this):null;
@@ -71,7 +71,16 @@ export class Game{
  }
  stop(){if(document.pointerLockElement===this.canvas)document.exitPointerLock();document.body.classList.remove('firstPerson');this.running=false;this.football?.stop();this.football=null;this.arena?.stop();this.arena=null;document.getElementById('driveStatus').hidden=true;this.keys.clear();this.drag=null;}
  pause(v){if(v&&document.pointerLockElement===this.canvas)document.exitPointerLock();this.paused=v;this.keys.clear();this.drag=null;}
+ nearSeat(){
+  return (this.place?.seats||[]).find(s=>Math.hypot(this.pos[0]-s.p[0],this.pos[2]-s.p[2])<=(s.radius||2)&&Math.abs(this.pos[1]-s.p[1])<1);
+ }
  interact(){
+  if(this.seat){
+   const s=this.seat;this.seat=null;this.pos=[s.p[0]+Math.sin(s.yaw)*1.5,s.p[1],s.p[2]+Math.cos(s.yaw)*1.5];
+   this.vel=[0,0,0];sound('click');return;
+  }
+  const seat=this.nearSeat();
+  if(seat&&!this.car?.driving){this.seat=seat;this.pos=[...seat.p];this.facing=seat.yaw;this.vel=[0,0,0];this.jump=false;sound('click');return;}
   if(!this.car)return;
   if(this.car.driving){
    const p=[this.car.p[0]+Math.cos(this.car.yaw)*2,0,this.car.p[2]-Math.sin(this.car.yaw)*2];
@@ -86,7 +95,11 @@ export class Game{
   return Math.abs(p[0]-b.p[0])<b.s[0]/2+.48 && Math.abs(p[2]-b.p[2])<b.s[2]/2+.35 && p[1]<b.p[1]+b.s[1]/2-.015 && p[1]+2.95>b.p[1]-b.s[1]/2+.015;
  }
  update(dt){
-  this.time+=dt;this.damageTimer=Math.max(0,this.damageTimer-dt);this.pushClock=Math.max(0,this.pushClock-dt);
+  this.time+=dt;
+  const poseTarget=this.seat?1:0;
+  this.sitPose+=Math.max(-dt*3.5,Math.min(dt*3.5,poseTarget-this.sitPose));
+  if(this.seat){this.facing=this.seat.yaw;this.vel=[0,0,0];return;}
+  this.damageTimer=Math.max(0,this.damageTimer-dt);this.pushClock=Math.max(0,this.pushClock-dt);
   let key=k=>this.keys.has(k)?1:0,dx=key('KeyD')+key('ArrowRight')-key('KeyA')-key('ArrowLeft'),dz=key('KeyS')+key('ArrowDown')-key('KeyW')-key('ArrowUp');
   let len=Math.hypot(dx,dz);if(len>1){dx/=len;dz/=len;}
   if(this.car){
@@ -155,6 +168,9 @@ export class Game{
   blocks.push(...(this.place.parts||[]).filter(b=>!b.hidden));
   const status=document.getElementById('driveStatus');
   if(this.arena||this.place.status){status.hidden=false;const msg=this.arena?'Мішені й теги · '+this.arena.score:this.place.status;if(status.textContent!==msg)status.textContent=msg;}
+  if(this.place.seats?.length&&(this.seat||this.nearSeat())){
+   status.hidden=false;status.textContent=this.seat?'E · встати':'E · сісти на лавку';
+  }else if(!this.arena&&!this.place.status&&!this.car)status.hidden=true;
   for(const n of this.npcs){
    let nx=n.base[0]+Math.sin(this.time*.65)*n.radius,nz=n.base[2]+Math.cos(this.time*.65)*n.radius*.5,p=[nx,n.base[1],nz];
    blocks.push(...shadow(p,this.place));
@@ -175,13 +191,13 @@ export class Game{
   let speed=Math.min(1,Math.hypot(this.vel[0],this.vel[2])/5.4);
   for(const peer of this.network?.peers.values()||[]){
    if(peer.car)blocks.push(...shadow(peer.car.p,this.place,2.5,4.8),carModel(peer.car.p,peer.car.yaw));
-   if(!peer.car?.driving){const team=this.football?.teamOf(peer.sid),colors=team==null?peer.colors||defaults:{...(peer.colors||defaults),torso:team===0?'#ef6a64':'#5b9df4'};blocks.push(...shadow(peer.pos,this.place));blocks.push(...turn(avatar(peer.pos,colors,this.time*10,peer.speed,peer.accessories),peer.pos,peer.yaw));}
+   if(!peer.car?.driving){const team=this.football?.teamOf(peer.sid),colors=team==null?peer.colors||defaults:{...(peer.colors||defaults),torso:team===0?'#ef6a64':'#5b9df4'};blocks.push(...shadow(peer.pos,this.place));blocks.push(...turn(avatar(peer.pos,colors,this.time*10,peer.speed,peer.accessories,peer.sitPose||0),peer.pos,peer.yaw));}
   }
   if(this.place.dynamic&&this.network?.body)blocks.push(box(this.network.body.p,this.place.dynamic.s,this.place.dynamic.c,{shape:'bevel'}));
   if(this.football)blocks.push(...this.football.render());
   if(this.arena)blocks.push(...this.arena.render());
   const team=this.football?.teamOf(this.network?.sid),colors=team==null?this.colors:{...this.colors,torso:team===0?'#ef6a64':'#5b9df4'};
-  if(!this.car?.driving&&!this.firstPerson)blocks.push(...turn(avatar(this.pos,colors,this.time*10,speed,this.accessories),this.pos,this.facing));
+  if(!this.car?.driving&&!this.firstPerson)blocks.push(...turn(avatar(this.pos,colors,this.time*10,speed,this.accessories,this.sitPose),this.pos,this.facing));
   let d=this.distance,cp=Math.cos(this.pitch),eye=[x+Math.sin(this.yaw)*d*cp,y+1.65+Math.sin(this.pitch)*d,z+Math.cos(this.yaw)*d*cp];
   if(this.firstPerson){
    const eye=[x,y+1.65,z],cp=Math.cos(this.pitch);

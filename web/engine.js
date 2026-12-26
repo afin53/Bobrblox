@@ -111,7 +111,7 @@ class CanvasRenderer {
  }
 }
 export const box=(p,s,c,extra={})=>({p,s,c,...extra});
-export function avatar(pos,colors=defaults,phase=0,amount=0,accessories={}){
+export function avatar(pos,colors=defaults,phase=0,amount=0,accessories={},sit=0){
  let [x,y,z]=pos, swing=Math.sin(phase)*.66*amount;
  const part=(dx,dy,dz,s,c,rx=0,shape)=>box([x+dx,y+dy,z+dz],s,c,{rx,shape});
  const limb=(dx,hip,length,c,angle,width,depth)=>part(dx,hip-Math.cos(angle)*length/2,-Math.sin(angle)*length/2,[width,length,depth],c,angle,'bevel');
@@ -187,6 +187,17 @@ export function avatar(pos,colors=defaults,phase=0,amount=0,accessories={}){
    part(0,1.95,-.74,[.57,.43,.18],metal,0,'bevel'));
   for(const d of [-1,1])parts.push(part(d*.15,1.99,-.84,[.12,.14,.07],'#4dc8aa',0,'round'));
   parts.push(part(0,1.61,-.74,[.38,.12,.17],violet,0,'bevel'));
+ }
+ if(sit>0){
+  const t=Math.max(0,Math.min(1,sit)),drop=.58*t;
+  const legs=parts.splice(4,2);
+  for(const b of parts)b.p[1]-=drop;
+  for(const [i,dx,c] of [[0,-.26,colors.leftLeg],[1,.26,colors.rightLeg]]){
+   const upper=(i?swing:-swing)-Math.PI*.5*t,lower=upper+Math.PI*.5*t;
+   const segment=(hy,hz,angle)=>box([x+dx,y+hy-Math.cos(angle)*.355,z+hz-Math.sin(angle)*.355],[.49,.71,.52],c,{rx:angle,shape:'bevel'});
+   parts.push(segment(1.43-drop,0,upper));
+   parts.push(segment(1.43-drop-Math.cos(upper)*.71,-Math.sin(upper)*.71,lower));
+  }
  }
  return parts;
 }

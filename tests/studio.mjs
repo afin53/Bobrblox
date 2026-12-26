@@ -10,3 +10,5 @@ const g={pos:[0,0,0],vel:[1,0,0]};w.onUpdate(.1,g);assert(w.parts.some(b=>b.hidd
 const sky=createPlace(),player={pos:[-15,.97,-24],vel:[0,0,0],jump:false};
 sky.onUpdate(.1,player);assert.deepEqual(player.pos,[-27,.88,-24]);
 console.log('Studio validation, rules and Skyline shortcut prevention passed.');
+const seatMap=createLocalPlace({...example,rules:[{type:'sit',p:[2,0,3],radius:2,yaw:1}]});
+assert.deepEqual(seatMap.seats,[{p:[2,0,3],radius:2,yaw:1}]);
