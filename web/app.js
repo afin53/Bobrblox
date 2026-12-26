@@ -1,5 +1,5 @@
 import {setupTouch} from './touch.js';
-import {communityCatalog,communityWorld,getRatings,vote,recordPlay} from './community.js';
+import {communityCatalog,communityWorld,getRatings,vote,recordPlay,deleteCommunity} from './community.js';
 import {loadStudio,createLocalPlace,studioHTML,bindStudio} from './studio.js';
 import {paint} from './art.js';
 import {defaults,palette,accessoryNames} from './engine.js';
@@ -36,7 +36,7 @@ async function api(path,data,method='POST'){
 function reset(){clean.forEach(fn=>fn());clean=[];$('#main').innerHTML='';}
 function drawArt(){document.querySelectorAll('canvas[data-art]').forEach(c=>clean.push(paint(c,c.dataset.art,colors,accessories)));}
 const rating=id=>ratings[id]||{likes:0,dislikes:0,mine:0,plays:0};
-function cards(list){return '<div class="cards">'+list.map(p=>`<article class="card"><div class="art ${esc(p.art)}">${p.thumbnail?'<img class="mapThumbnail" src="'+esc(p.thumbnail)+'" alt="Обкладинка '+esc(p.name)+'">':'<canvas data-art="'+esc(p.art)+'" aria-label="Ілюстрація '+esc(p.name)+'"></canvas>'}</div><div class="cardBody"><h3>${esc(p.name)}</h3><p>${esc(p.description)}</p><div class="votes"><button data-vote="1" data-id="${esc(p.id)}" aria-pressed="${rating(p.id).mine===1}">👍 ${rating(p.id).likes}</button><button data-vote="-1" data-id="${esc(p.id)}" aria-pressed="${rating(p.id).mine===-1}">👎 ${rating(p.id).dislikes}</button><span>${rating(p.id).plays} ігор</span></div><div class="cardFoot"><span class="pill">${esc(p.category)}</span>${p.generatedBy?'<span class="pill aiPill">AI · '+esc(p.generatedBy)+'</span>':''}<span class="cardCount" data-count="${esc(p.id)}">● 0</span><button class="playMini" data-play="${esc(p.id)}">▶ Грати</button></div></div></article>`).join('')+'</div>';}
+function cards(list){return '<div class="cards">'+list.map(p=>`<article class="card"><div class="art ${esc(p.art)}">${p.thumbnail?'<img class="mapThumbnail" src="'+esc(p.thumbnail)+'" alt="Обкладинка '+esc(p.name)+'">':'<canvas data-art="'+esc(p.art)+'" aria-label="Ілюстрація '+esc(p.name)+'"></canvas>'}</div><div class="cardBody"><h3>${esc(p.name)}</h3><p>${esc(p.description)}</p><div class="votes"><button data-vote="1" data-id="${esc(p.id)}" aria-pressed="${rating(p.id).mine===1}">👍 ${rating(p.id).likes}</button><button data-vote="-1" data-id="${esc(p.id)}" aria-pressed="${rating(p.id).mine===-1}">👎 ${rating(p.id).dislikes}</button><span>${rating(p.id).plays} ігор</span></div><div class="cardFoot"><span class="pill">${esc(p.category)}</span>${p.generatedBy?'<span class="pill aiPill">AI · '+esc(p.generatedBy)+'</span>':''}<span class="cardCount" data-count="${esc(p.id)}">● 0</span><button class="playMini" data-play="${esc(p.id)}">▶ Грати</button>${p.community&&p.owned?'<button class="deleteGameButton" data-delete-community="'+esc(p.uuid)+'">🗑 Видалити</button>':''}</div></div></article>`).join('')+'</div>';}
 function render(){
  reset();$$('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
  let html='';
@@ -73,6 +73,13 @@ $('#search').oninput=e=>{query=e.target.value.trim().toLowerCase();if(!query)pag
 window.addEventListener('keydown',e=>{if(e.key==='/'&&!['INPUT','TEXTAREA'].includes(document.activeElement.tagName)&&!game.running&&!$('#auth').open){e.preventDefault();$('#search').focus();}});
 $('#main').onclick=async e=>{
  let b=e.target.closest('button');if(!b)return;
+ if(b.dataset.deleteCommunity){
+  if(!confirm('Видалити цю опубліковану гру з каталогу для всіх?'))return;
+  b.disabled=true;
+  try{await deleteCommunity(cloud.client,b.dataset.deleteCommunity);await refreshCommunity();render();}
+  catch(err){alert(err.message||String(err));b.disabled=false;}
+  return;
+ }
  if(b.dataset.sort){sortMode=b.dataset.sort;render();return;}
  if(b.dataset.vote){
   if(!user){authMode('login');$('#auth').showModal();return;}
