@@ -13,8 +13,11 @@ alter table public.boplox_public_places enable row level security;
 revoke all on public.boplox_public_places from anon, authenticated;
 grant select on public.boplox_public_places to anon, authenticated;
 grant insert(data) on public.boplox_public_places to authenticated;
+grant delete on public.boplox_public_places to authenticated;
 create policy boplox_places_read on public.boplox_public_places for select using (true);
 create policy boplox_places_insert on public.boplox_public_places for insert to authenticated with check (user_id = (select auth.uid()));
+create policy boplox_places_delete_own on public.boplox_public_places
+ for delete to authenticated using (user_id = (select auth.uid()));
 create index on public.boplox_public_places(user_id,created_at);
 create function boplox_private.limit_public_places() returns trigger language plpgsql security definer set search_path = '' as $$
 begin
