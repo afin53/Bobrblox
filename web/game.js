@@ -80,8 +80,29 @@ export class Game{
   if(this.car){let hash=0;for(const c of this.network?.sid||'')hash=(hash*31+c.charCodeAt(0))>>>0;this.car.p[0]+=(hash%5-2)*2.7;this.pos=[this.car.p[0]+1.7,0,this.car.p[2]+3];}
   const gui=document.querySelector('#placeGui');gui.replaceChildren();gui.hidden=!place.gui;
   if(place.gui){
-   const title=document.createElement('b'),text=document.createElement('span');title.textContent=place.gui.title;text.textContent=place.gui.text;gui.append(title,text);
-   for(const action of place.gui.buttons||[]){const b=document.createElement('button');b.textContent=action.label;b.onclick=()=>{if(!this.running||this.paused)return;if(action.type==='sound')this.playSound(action.sound);if(action.type==='teleport'){this.pos=[...action.to];this.vel=[0,0,0];}};gui.append(b);}
+   const panels=Array.isArray(place.gui.panels)&&place.gui.panels.length?place.gui.panels:[place.gui];
+   const anchors={
+    'top-left':{left:'12px',top:'76px'},'top-center':{left:'50%',top:'76px',transform:'translateX(-50%)'},
+    'top-right':{right:'12px',top:'76px'},'center-left':{left:'12px',top:'50%',transform:'translateY(-50%)'},
+    'center':{left:'50%',top:'50%',transform:'translate(-50%,-50%)'},'center-right':{right:'12px',top:'50%',transform:'translateY(-50%)'},
+    'bottom-left':{left:'12px',bottom:'20px'},'bottom-center':{left:'50%',bottom:'20px',transform:'translateX(-50%)'},
+    'bottom-right':{right:'12px',bottom:'20px'}
+   };
+   for(const panel of panels){
+    const card=document.createElement('section');card.className='placeGuiPanel';
+    Object.assign(card.style,anchors[panel.position]||anchors['top-left']);
+    card.style.width=Math.max(140,Math.min(520,Number(panel.width)||260))+'px';
+    if(Number.isFinite(panel.offsetX))card.style.marginLeft=panel.offsetX+'px';
+    if(Number.isFinite(panel.offsetY))card.style.marginTop=panel.offsetY+'px';
+    if(panel.title){const title=document.createElement('b');title.textContent=panel.title;card.append(title);}
+    if(panel.text){const text=document.createElement('span');text.textContent=panel.text;card.append(text);}
+    for(const action of panel.buttons||[]){
+     const b=document.createElement('button');b.textContent=action.label;
+     b.onclick=()=>{if(!this.running||this.paused)return;if(action.type==='sound')this.playSound(action.sound);if(action.type==='teleport'){this.pos=[...action.to];this.vel=[0,0,0];}};
+     card.append(b);
+    }
+    gui.append(card);
+   }
   }
   this.pushClock=0;this.npcs=(place.npcs||[]).map(n=>({...n,base:[...n.p]}));place.onEnter?.(this);this.last=performance.now();sound('click');requestAnimationFrame(t=>this.frame(t));
  }
