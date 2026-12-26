@@ -75,6 +75,31 @@ ${guide}
 export const jsPrompt=`Створи оригінальну карту Boplox для публікації JavaScript. Поверни два окремі блоки коду Place і Engine. Place має експортувати синхронну функцію createPlace(), що повертає об'єкт світу. Використай import {createWorld} from './custom-engine.js' і return createWorld(). Engine може імпортувати {createLocalPlace} from '../web/studio.js' та експортувати createWorld(). createLocalPlace приймає JSON-опис із name, description, spawn, ground, parts, rules. Додаткову логіку реалізуй через onEnter(game) та onUpdate(dt,game), зберігаючи базовий onUpdate. game.pos і game.vel — масиви [x,y,z], game.grounded — стан на землі. this.status показує текст. Доступні також npcs з p, color, radius та accessories. Не використовуй зовнішні бібліотеки, мережеві запити, DOM чи секрети.
 ${guide}
 Переконайся, що обидва модулі мають коректний синтаксис. Не вигадуй API рушія. Перевір напрямок лавок і колізії.`;
+export function megaObbyJSON(){
+ const parts=[],rules=[],route=[],colors=['#58c7b4','#6c9ded','#a18ae8','#e99964','#e8c85c','#ef6a75'];
+ const rows=10,cols=12,spacing=7.3;
+ for(let row=0;row<rows;row++)for(let col=0;col<cols;col++){
+  const step=row*cols+(row%2?cols-1-col:col);
+  const x=-40+(row%2?cols-1-col:col)*spacing,z=-40+row*8.7,y=1+Math.floor(step/10)*.48;
+  route.push({x,y,z});
+  parts.push({p:[x,y-.35,z],s:[4.7,.7,4.7],c:colors[Math.floor(step/10)%colors.length],shape:'bevel'});
+  if(step%5===2&&step<119)parts.push({p:[x,y+.55,z],s:[.55,1.1,3.3],c:'#f4a45f',shape:'round'});
+  if(step%12===0||step===119){
+   for(const dx of [-1.8,1.8])parts.push({p:[x+dx,y+1.05,z],s:[.24,2.1,.24],c:'#f6df82',decor:true});
+   parts.push({p:[x,y+2.05,z],s:[3.9,.24,.24],c:'#f6df82',decor:true});
+  }
+  if(step>0&&step%12===0)rules.push({type:'checkpoint',p:[x,y+.2,z],radius:2.3});
+ }
+ return {
+  name:'MEGA OBBY: 120 платформ',
+  description:'Величезне оббі з 10 зонами, перешкодами та чекпойнтами.',
+  spawn:[route[0].x,route[0].y+.42,route[0].z],ground:'#26364d',parts,rules,
+  gui:{panels:[
+   {title:'MEGA OBBY',text:'120 платформ · 10 зон · дійди до фінішу!',position:'top-left',width:260},
+   {title:'Керування',text:'WASD — рух · Space — стрибок · E — дія',position:'bottom-center',width:300}
+  ]}
+ };
+}
 export function studioHTML(list){
  return `<h1 class="pageTitle">Boplox Studio</h1><p class="pageIntro">Створюй карти з JSON, додавай обкладинки та тестуй їх у цьому браузері.</p>
  <section class="panel studioPanel"><h2>Промпт для нейромережі</h2><p>Скопіюй промпт, встав у нейромережу та перенеси отриманий JSON у редактор.</p><div class="studioActions"><button id="copyPrompt" class="primary">Скопіювати промпт</button><button id="loadMegaObby" class="secondary">Завантажити величезне оббі</button></div></section>
