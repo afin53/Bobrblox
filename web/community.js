@@ -14,6 +14,25 @@ export async function communityWorld(client,id){
  const {data,error}=await client.from('boplox_public_places').select('data').eq('id',id).single();
  if(error)throw error;return createLocalPlace(data.data);
 }
+export async function myCommunityCatalog(client){
+ if(!client)return [];
+ const {data:{user},error:authError}=await client.auth.getUser();
+ if(authError||!user)throw Error('Спочатку увійди в акаунт.');
+ const {data,error}=await client.from('boplox_public_places')
+  .select('id,name:data->>name,description:data->>description,thumbnail:data->>thumbnail,generatedBy:data->>generatedBy,created_at')
+  .eq('user_id',user.id).order('created_at',{ascending:false});
+ if(error)throw error;
+ return data.map(r=>({id:r.id,name:filterText(r.name||'Карта'),description:filterText(r.description||''),generatedBy:filterText(r.generatedBy||''),created_at:r.created_at}));
+}
+export async function deleteCommunity(client,id){
+ if(!client)throw Error('Supabase недоступний.');
+ if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(id)))throw Error('Некоректний ID карти.');
+ const {data:{user},error:authError}=await client.auth.getUser();
+ if(authError||!user)throw Error('Спочатку увійди в акаунт.');
+ const {data,error}=await client.from('boplox_public_places').delete().eq('id',id).eq('user_id',user.id).select('id').maybeSingle();
+ if(error)throw error;
+ if(!data)throw Error('Карту не знайдено або вона належить іншому користувачу.');
+}
 export async function publishCommunity(client,raw){
  if(!client)throw Error('Supabase недоступний.');
  const m=validate(raw);if(hasProfanity(m.name)||hasProfanity(m.description))throw Error('Зміни образливі слова в назві або описі.');
