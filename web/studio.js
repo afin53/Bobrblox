@@ -23,8 +23,18 @@ export function validate(raw){
  }));
  const baseplates=(Array.isArray(raw.baseplates)?raw.baseplates:[]).slice(0,12).filter(b=>b&&Array.isArray(b.size)&&b.size.length===2&&b.size.every(n=>Number.isFinite(n)&&n>=1&&n<=50)).map(b=>({p:vec(b.p,[0,0,0]),size:[...b.size],c:color(b.c,'#83ad72')}));
  const clouds=Array.isArray(raw.clouds)?raw.clouds.slice(0,24).filter(Boolean).map(b=>({p:vec(b.p,[0,12,0]),scale:Math.max(.5,Math.min(4,Number(b.scale)||1)),c:color(b.c,'#e4f2ff')})):null;
- const gui=raw.gui&&typeof raw.gui==='object'?{title:String(raw.gui.title||'').slice(0,50),text:String(raw.gui.text||'').slice(0,120),
-  buttons:(Array.isArray(raw.gui.buttons)?raw.gui.buttons:[]).slice(0,4).filter(b=>b&&['sound','teleport'].includes(b.type)).map(b=>({label:String(b.label||'Дія').slice(0,24),type:b.type,sound:['click','chime','bell','pop','jump'].includes(b.sound)?b.sound:'chime',to:vec(b.to,[0,0,0])}))}:null;
+ const guiPanel=g=>({
+  title:String(g?.title||'').slice(0,50),text:String(g?.text||'').slice(0,180),
+  position:['top-left','top-center','top-right','center-left','center','center-right','bottom-left','bottom-center','bottom-right'].includes(g?.position)?g.position:'top-left',
+  offsetX:Number.isFinite(g?.offsetX)?Math.max(-500,Math.min(500,g.offsetX)):0,
+  offsetY:Number.isFinite(g?.offsetY)?Math.max(-500,Math.min(500,g.offsetY)):0,
+  width:Number.isFinite(g?.width)?Math.max(140,Math.min(520,g.width)):260,
+  buttons:(Array.isArray(g?.buttons)?g.buttons:[]).slice(0,4).filter(b=>b&&['sound','teleport'].includes(b.type)).map(b=>({label:String(b.label||'Дія').slice(0,24),type:b.type,sound:['click','chime','bell','pop','jump'].includes(b.sound)?b.sound:'chime',to:vec(b.to,[0,0,0])}))
+ });
+ const gui=raw.gui&&typeof raw.gui==='object'?{
+  ...guiPanel(raw.gui),
+  panels:Array.isArray(raw.gui.panels)?raw.gui.panels.slice(0,8).map(guiPanel):[]
+ }:null;
  const viewDistance=Number.isFinite(raw.viewDistance)?Math.max(12,Math.min(100,raw.viewDistance)):null;
  return {name:raw.name.trim().slice(0,40),description:String(raw.description||'Карта Studio').slice(0,140),generatedBy:String(raw.generatedBy||'').trim().slice(0,40),spawn:vec(raw.spawn,[0,0,8]),ground:color(raw.ground,'#83ad72'),parts,rules,baseplates,clouds,gui,viewDistance,thumbnail:image(raw.thumbnail)};
 }
@@ -61,13 +71,13 @@ const guide=`Координати p і spawn мають порядок [x,y,z], 
 export const masterPrompt=`Створи оригінальну карту Boplox Studio. Поверни лише валідний JSON без Markdown за прикладом:
 ${JSON.stringify(example,null,2)}
 ${guide}
-Додатково підтримуються baseplates [{p:[x,y,z],size:[ширина,глибина],c:'#83ad72'}], clouds [{p:[x,y,z],scale:1,c:'#e4f2ff'}], viewDistance від 12 до 100. Правила sound і message мають p, radius та sound або text. Звуки click, chime, bell, pop, jump. gui має title, text і buttons [{label,type:'sound',sound:'chime'}] або кнопки type:'teleport' з to. Максимум 12 baseplates, 24 clouds, 4 кнопки. Не додавай HTML, JavaScript чи зовнішні посилання.`;
+Додатково підтримуються baseplates [{p:[x,y,z],size:[ширина,глибина],c:'#83ad72'}], clouds [{p:[x,y,z],scale:1,c:'#e4f2ff'}], viewDistance від 12 до 100. Правила sound і message мають p, radius та sound або text. Звуки click, chime, bell, pop, jump. gui може містити до 8 незалежних панелей у будь-яких місцях екрана гри. Використовуй gui.panels: [{title,text,position,offsetX,offsetY,width,buttons}]. position — одне з top-left, top-center, top-right, center-left, center, center-right, bottom-left, bottom-center, bottom-right. offsetX та offsetY — зсув у пікселях від обраного місця (-500..500), width — ширина 140..520. Кожна панель може мати власний title, text і до 4 кнопок [{label,type:'sound',sound:'chime'}] або {label,type:'teleport',to:[x,y,z]}. Можна створювати HUD, підказки, лічильники, меню, кнопки та інформаційні панелі в різних кутах і по центру екрана. Не використовуй HTML або JavaScript: лише ці JSON-елементи. Максимум 12 baseplates, 24 clouds.`;
 export const jsPrompt=`Створи оригінальну карту Boplox для публікації JavaScript. Поверни два окремі блоки коду Place і Engine. Place має експортувати синхронну функцію createPlace(), що повертає об'єкт світу. Використай import {createWorld} from './custom-engine.js' і return createWorld(). Engine може імпортувати {createLocalPlace} from '../web/studio.js' та експортувати createWorld(). createLocalPlace приймає JSON-опис із name, description, spawn, ground, parts, rules. Додаткову логіку реалізуй через onEnter(game) та onUpdate(dt,game), зберігаючи базовий onUpdate. game.pos і game.vel — масиви [x,y,z], game.grounded — стан на землі. this.status показує текст. Доступні також npcs з p, color, radius та accessories. Не використовуй зовнішні бібліотеки, мережеві запити, DOM чи секрети.
 ${guide}
 Переконайся, що обидва модулі мають коректний синтаксис. Не вигадуй API рушія. Перевір напрямок лавок і колізії.`;
 export function studioHTML(list){
  return `<h1 class="pageTitle">Boplox Studio</h1><p class="pageIntro">Створюй карти з JSON, додавай обкладинки та тестуй їх у цьому браузері.</p>
- <section class="panel studioPanel"><h2>Промпт для нейромережі</h2><p>Скопіюй промпт, встав у нейромережу та перенеси отриманий JSON у редактор.</p><button id="copyPrompt" class="primary">Скопіювати промпт</button></section>
+ <section class="panel studioPanel"><h2>Промпт для нейромережі</h2><p>Скопіюй промпт, встав у нейромережу та перенеси отриманий JSON у редактор.</p><div class="studioActions"><button id="copyPrompt" class="primary">Скопіювати промпт</button><button id="loadMegaObby" class="secondary">Завантажити величезне оббі</button></div></section>
  <section class="panel studioPanel"><h2>Редактор карти</h2><label>Імпортувати JSON <input id="studioFile" type="file" accept=".json,application/json"></label>
  <label>Нейромережа, що згенерувала JSON <input id="studioModel" maxlength="40" placeholder="Наприклад, ChatGPT, Gemini, Claude"></label>
  <label>Код карти JSON <textarea id="studioCode" spellcheck="false">${esc(JSON.stringify(example,null,2))}</textarea></label>
@@ -89,7 +99,7 @@ export function createWorld(){return createLocalPlace(${esc(JSON.stringify(examp
  <p>Токен надсилається тільки до GitHub API та не зберігається. <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener noreferrer">Створити токен</a> з доступом до Bobrblox.</p></div>
  <button id="publishMap" class="primary">Опублікувати карту</button><p id="publishMsg" role="status"></p></section>
  <section class="panel studioPanel"><h2>Мої карти на цьому пристрої</h2>${list.length?list.map(m=>`<div class="studioRow"><b>${esc(m.name)}</b><button class="secondary" data-edit="${esc(m.id)}">Редагувати</button><button class="secondary" data-delete="${esc(m.id)}">Видалити</button></div>`).join(''):'<p>Поки немає локальних карт.</p>'}</section>
- <section class="panel studioPanel"><h2>Мої опубліковані ігри</h2><p>Ці ігри збережені в Supabase і видимі іншим гравцям.</p><div id="myCommunityGames"><p>Завантаження твоїх ігор…</p></div></section>
+ <section class="panel studioPanel"><h2>Мої опубліковані ігри</h2><p>Ці ігри збережені в Supabase і видимі іншим гравцям. Кнопка «Видалити» прибирає гру з каталогу для всіх.</p><button id="refreshMyGames" class="secondary">Оновити список ігор</button><div id="myCommunityGames"><p>Завантаження твоїх ігор…</p></div></section>
  <p class="pageIntro">Чернетки залишаються в цьому браузері. Опубліковані ігри можна видалити з каталогу спільноти.</p>`;
 }
 export function bindStudio(list,onChange,client){
@@ -118,6 +128,13 @@ export function bindStudio(list,onChange,client){
  loadPublished();
 
  $('#copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText($('#jsMode').checked?jsPrompt:masterPrompt);msg.textContent='Промпт скопійовано.';}catch{window.prompt('Скопіюй промпт',$('#jsMode').checked?jsPrompt:masterPrompt);msg.textContent='Промпт доступний для копіювання.';}};
+ $('#loadMegaObby').onclick=()=>{
+  code.value=JSON.stringify(megaObbyJSON(),null,2);
+  $('#studioModel').value='Boplox Studio';
+  editing=null;show('');msg.textContent='Величезне оббі завантажено в редактор. Можеш змінити JSON, протестувати й опублікувати.';
+  code.scrollIntoView({behavior:'smooth',block:'center'});
+ };
+ $('#refreshMyGames').onclick=loadPublished;
  $('#jsMode').onchange=()=>{$('#jsFields').hidden=!$('#jsMode').checked;};
  $('#myCommunityGames').onclick=async e=>{
   const b=e.target.closest('[data-community-delete]');if(!b)return;
