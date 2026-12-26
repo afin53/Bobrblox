@@ -3,6 +3,8 @@
 import json
 import os
 import base64
+import hashlib
+import re
 from urllib.parse import urlparse
 from pathlib import Path
 import shutil
@@ -48,4 +50,19 @@ if url:
         "export const SUPABASE_URL = " + json.dumps(url) + ";\n"
         "export const SUPABASE_KEY = " + json.dumps(key) + ";\n")
 (OUT / ".nojekyll").touch()
+# Give every application module a build-specific URL so browsers cannot mix
+# cached modules from an earlier deployment with the current configuration.
+digest = hashlib.sha256()
+for file in sorted((OUT / "web").rglob("*")) + sorted((OUT / "places").rglob("*")):
+    if file.is_file():
+        digest.update(str(file.relative_to(OUT)).encode())
+        digest.update(file.read_bytes())
+version = digest.hexdigest()[:16]
+for file in (OUT / "web").glob("*.js"):
+    source = file.read_text()
+    source = re.sub(r"(from\s+['\"])(\./[^'\"]+\.js)(['\"])\s*;",
+                    lambda m: m[1] + m[2] + "?v=" + version + m[3] + ";", source)
+    file.write_text(source)
+index = OUT / "index.html"
+index.write_text(index.read_text().replace('src="./web/app.js"', 'src="./web/app.js?v=' + version + '"'))
 print("Built", OUT)
