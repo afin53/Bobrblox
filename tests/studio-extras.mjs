@@ -13,7 +13,7 @@ game.pos=[10,0,10];world.onUpdate(.1,game);game.pos=[0,0,0];world.onUpdate(.1,ga
 assert(masterPrompt.includes('baseplates'));assert(masterPrompt.includes('gui.panels'));assert(masterPrompt.includes('bottom-center'));
 const multi=validate({...example,gui:{panels:[{title:'HUD',position:'top-right',offsetX:-12,offsetY:24,width:300},{title:'Menu',position:'center'}]}});
 assert.equal(multi.gui.panels.length,2);assert.equal(multi.gui.panels[0].position,'top-right');assert.equal(multi.gui.panels[0].offsetX,-12);
-const mega=validate(megaObbyJSON());assert.equal(mega.parts.length,156);assert.equal(mega.rules.length,9);assert.equal(mega.gui.panels.length,2);
+const mega=validate(megaObbyJSON());assert.equal(mega.parts.length,177);assert.equal(mega.rules.length,9);assert.equal(mega.gui.panels.length,2);
 assert(avatar([0,0,0],defaults,0,0,{hairCurly:true}).length>avatar([0,0,0]).length);
 assert.equal(validate({...example,viewDistance:1000}).viewDistance,100);
 console.log('Studio extras and hair validated.');
