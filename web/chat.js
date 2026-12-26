@@ -1,10 +1,11 @@
+import {filterText} from './profanity.js';
 export function setupChat(game,cloud){
  const $=s=>document.querySelector(s),panel=$('#chatPanel'),toggle=$('#chatToggle'),input=$('#chatInput'),log=$('#chatLog');
  const close=()=>{panel.hidden=true;input.blur();game.keys.clear();};
  const open=()=>{if(!game.running)return;panel.hidden=false;game.keys.clear();input.focus();};
  const add=({name,text})=>{
   const row=document.createElement('div'),label=document.createElement('b'),message=document.createElement('span');
-  label.textContent=name+': ';message.textContent=text;row.append(label,message);log.append(row);
+  label.textContent=filterText(name)+': ';message.textContent=filterText(text);row.append(label,message);log.append(row);
   while(log.children.length>40)log.firstChild.remove();log.scrollTop=log.scrollHeight;
  };
  cloud.onChat=add;

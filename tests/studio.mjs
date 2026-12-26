@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import {validate,createLocalPlace,example,masterPrompt} from '../web/studio.js';
+import {createPlace} from '../places/skyline.js';
+const m=validate(example);
+assert.equal(m.parts.length,2);assert(masterPrompt.includes('checkpoint'));
+assert.throws(()=>validate({...example,parts:Array(251).fill({})}));
+assert.equal(validate({...example,thumbnail:'javascript:alert(1)'}).thumbnail,'');
+const w=createLocalPlace({...example,rules:[{type:'collect',p:[0,1,0],radius:2},{type:'checkpoint',p:[3,0,0],radius:1.5},{type:'teleport',p:[6,0,0],to:[9,0,0],radius:1.5}]});
+const g={pos:[0,0,0],vel:[1,0,0]};w.onUpdate(.1,g);assert(w.parts.some(b=>b.hidden));g.pos=[3,0,0];w.onUpdate(.1,g);assert.deepEqual(w.spawn,[3,0,0]);g.pos=[6,0,0];w.onUpdate(.1,g);assert.deepEqual(g.pos,[9,0,0]);
+const sky=createPlace(),player={pos:[-15,.97,-24],vel:[0,0,0],jump:false};
+sky.onUpdate(.1,player);assert.deepEqual(player.pos,[-27,.88,-24]);
+console.log('Studio validation, rules and Skyline shortcut prevention passed.');

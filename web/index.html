@@ -5,7 +5,7 @@
 <div class="search"><span data-icon="search"></span><input id="search" placeholder="Знайти гру..." aria-label="Пошук ігор"><kbd>/</kbd></div>
 <div class="onlineBadge" id="onlineBadge"><span class="statusDot"></span><span id="onlineCount">Офлайн</span></div><button id="account" class="account"><span class="userglyph" data-icon="user"></span><span id="accountName">Увійти</span></button></header>
 <div class="shell"><aside class="side"><div class="sideLabel">НАВІГАЦІЯ</div>
-<nav><button class="nav active" data-page="home"><i data-icon="home"></i>Головна</button><button class="nav" data-page="games"><i data-icon="grid"></i>Ігри</button><button class="nav" data-page="avatar"><i data-icon="person"></i>Аватар</button></nav>
+<nav><button class="nav active" data-page="home"><i data-icon="home"></i>Головна</button><button class="nav" data-page="games"><i data-icon="grid"></i>Ігри</button><button class="nav" data-page="avatar"><i data-icon="person"></i>Аватар</button><button class="nav" data-page="studio"><i data-icon="studio"></i>Studio</button></nav>
 <div class="sideLabel second">БІБЛІОТЕКА</div><button class="nav" data-page="recent"><i data-icon="clock"></i>Нещодавні</button>
 <div class="liveSide"><div class="sideLabel">ЗАРАЗ У ГРІ</div><div id="liveList">Підключи Supabase</div></div><div class="sideFoot"><span class="statusDot"></span><div><b>Boplox Engine</b><small>Версія 0.1 · Local</small></div></div></aside>
 <main id="main"></main></div>
@@ -14,7 +14,7 @@
 <label id="emailField" hidden>Електронна пошта<input name="email" type="email" autocomplete="email" placeholder="you@example.com"></label>
 <label>Пароль<input name="password" type="password" autocomplete="current-password" required minlength="8" maxlength="128" placeholder="Щонайменше 8 символів"></label>
 <div id="captchaBox" hidden></div><div id="authError" role="alert"></div><button class="primary" type="submit" id="authSubmit">Увійти</button><button type="button" class="textButton" id="authSwitch">Створити обліковий запис</button></form></dialog>
-<canvas id="gameCanvas" hidden></canvas>
+<canvas id="gameCanvas" hidden></canvas><div id="crosshair" aria-hidden="true"></div>
 <div id="gameHud" hidden><button id="gameMenuButton" aria-label="Меню Boplox"><span class="mark"></span></button><div class="gameInfo"><b id="gameTitle"></b><small id="ownershipStatus" hidden></small><small id="gameHelp">WASD — рух · Space — стрибок · миша — камера</small></div><button id="rosterButton" class="rosterButton">Гравці <span id="roomCount">0</span></button><div class="health">HP <span id="hp">100</span></div></div>
 <div id="playerLabels" hidden></div><div id="roster" hidden><b>Гравці на плейсі</b><div id="rosterList"></div><small>Tab — закрити</small></div>
 <button id="chatToggle" hidden>Чат · T</button>

@@ -1,3 +1,4 @@
+import {filterText,hasProfanity} from './profanity.js';
 import {SUPABASE_URL,SUPABASE_KEY} from './supabase-config.js';
 import {createClient} from './vendor/supabase.js';
 import {defaults,palette,accessoryNames} from './engine.js';
@@ -23,6 +24,7 @@ export class Cloud {
   const auth=this.client.auth;
   username=String(username||'').trim();
   if(!/^[A-Za-z0-9_А-Яа-яІіЇїЄєҐґ]{3,20}$/.test(username))throw Error('Логін має містити 3–20 літер, цифр або _.');
+  if(mode==='register'&&hasProfanity(username))throw Error('Обери інший логін без образливих слів.');
   let result;
   if(mode==='register'){
    const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(username.toLowerCase()));
@@ -97,7 +99,7 @@ export class Cloud {
   });
   ch.on('broadcast',{event:'chat'},({payload:p})=>{
    if(this.room!==ch||!p||p.sid===this.sid||!this.members?.has(p.sid)||typeof p.text!=='string')return;
-   const text=p.text.trim().slice(0,160);if(text)this.onChat?.({name:this.members.get(p.sid).name||'Player',text});
+   const text=filterText(p.text.trim().slice(0,160));if(text)this.onChat?.({name:filterText(this.members.get(p.sid).name||'Player'),text});
   });
   ch.on('broadcast',{event:'impact'},({payload:p})=>{
    if(this.room!==ch||!p||p.to!==this.sid||!this.members?.has(p.sid)||!Array.isArray(p.impulse)||p.impulse.length!==2||!p.impulse.every(n=>Number.isFinite(n)&&Math.abs(n)<=15))return;
@@ -152,7 +154,7 @@ export class Cloud {
   else this.send(this.room,'claim',{sid:this.sid,pos,impulse});
  }
  chat(text){
-  text=String(text).trim().slice(0,160);
+  text=filterText(String(text).trim().slice(0,160));
   const now=Date.now();
   if(!text||now-(this.lastChat||0)<1000)return false;
   if(!this.room||!this.ready)return false;

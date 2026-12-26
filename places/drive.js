@@ -1,3 +1,4 @@
+import {scenery} from './scenery.js';
 export function createPlace(){
  const parts=[],add=(p,s,c,extra={})=>parts.push({p,s,c,shape:'bevel',...extra});
  const road=(x,z)=>(Math.abs(Math.abs(x)-28)<5&&Math.abs(z)<=33)||(Math.abs(Math.abs(z)-28)<5&&Math.abs(x)<=33)||(Math.abs(x)<5&&z>=-28&&z<=15);
@@ -17,6 +18,12 @@ export function createPlace(){
  }
  for(const x of [-5,5]){add([x,2,-22],[.45,4,.45],'#e8a64e');}
  add([0,4,-22],[10,.65,.65],'#e8a64e');
+ const {add:deco,lamp,flower}=scenery(parts);
+ for(const x of [-21,21])for(let z=-19;z<=19;z+=9.5)lamp(x,z,3.4);
+ for(const x of [-15,15])for(const z of [-13,0,13]){
+  for(const dx of [-1.35,1.35])deco([x+dx,1.8,z+2.55],[.62,.75,.07],'#91c8da');
+  for(const dx of [-1.4,0,1.4])flower(x+dx,z+3.25,'#f4c66d');
+ }
  const surfaces=[...[-28,28].map(x=>({p:[x,-.07,0],s:[10,.04,66],c:'#465364'})),
   ...[-28,28].map(z=>({p:[0,-.07,z],s:[66,.04,10],c:'#465364'})),
   {p:[0,-.07,-6.5],s:[10,.04,43],c:'#465364'}];

@@ -40,3 +40,20 @@ body.playing{overflow:hidden}#gameCanvas{touch-action:none}
 .art.crystals{background:radial-gradient(ellipse at center,#427f79,#24423e)}
 .art.pulse{background:radial-gradient(ellipse at center,#6d68aa,#302d57)}
 .accessories .chosen{box-shadow:inset 0 0 0 1px #c4f45a}
+
+#crosshair{display:none;position:fixed;left:50%;top:50%;width:15px;height:15px;transform:translate(-50%,-50%);z-index:5;pointer-events:none}
+.firstPerson #crosshair{display:block}
+#crosshair:before,#crosshair:after{content:"";position:absolute;background:#fff;box-shadow:0 0 3px #172132;border-radius:2px}
+#crosshair:before{width:15px;height:2px;top:6px;left:0}
+#crosshair:after{height:15px;width:2px;left:6px;top:0}
+
+.mapThumbnail{display:block;width:100%;height:100%;object-fit:cover}
+.studioPanel{margin:16px 0;max-width:850px;display:grid;gap:14px}
+.studioPanel p{color:var(--muted);line-height:1.5}
+.studioPanel label{display:grid;gap:8px;font-weight:650}
+.studioPanel textarea,.studioPanel input{background:#151d2b;border:1px solid #3a465b;color:var(--text);border-radius:9px;padding:10px;max-width:100%}
+.studioPanel textarea{min-height:260px;font:13px/1.5 monospace;resize:vertical}
+.studioActions,.studioRow{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.studioRow{padding:10px 0;border-bottom:1px solid var(--line)}
+.studioRow b{margin-right:auto}.studioPreview{width:min(320px,100%);border-radius:10px}
+.studioPreview[hidden]{display:none}

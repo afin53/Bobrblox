@@ -1,1 +1,1 @@
-{"id":"pulse","name":"Pulse Arena","description":"Фантазійна арена кольорових імпульсів і мішеней.","category":"Арена","art":"pulse","module":"/places/pulse.js","order":9}
+{"id":"pulse","name":"Pulse Arena","description":"Арена від першої особи з кольоровими імпульсами та мішенями.","category":"Арена","art":"pulse","module":"/places/pulse.js","order":9}

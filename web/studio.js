@@ -1,0 +1,89 @@
+// Studio stores validated declarative places in this browser. It never executes uploaded code.
+const KEY='boplox.studio.v1';
+const color=(v,f)=>typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)?v:f;
+const vec=(v,f,limit=48)=>Array.isArray(v)&&v.length===3&&v.every(n=>Number.isFinite(n)&&Math.abs(n)<=limit)?[...v]:[...f];
+const shapes=['box','bevel','round','prism'];
+const image=v=>typeof v==='string'&&v.length<500000&&/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(v)?v:'';
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+export const example={
+ name:'Моя карта',description:'Мій блоковий світ',spawn:[0,0,8],ground:'#83ad72',
+ parts:[{p:[0,.5,0],s:[4,1,4],c:'#5b9df4',shape:'bevel'},
+  {p:[-5,.75,0],s:[1.5,1.5,1.5],c:'#ef6a64',shape:'prism'}],
+ rules:[{type:'collect',p:[0,1.4,0],radius:1.6}]
+};
+export function validate(raw){
+ if(!raw||typeof raw!=='object'||typeof raw.name!=='string'||!raw.name.trim()||!Array.isArray(raw.parts))throw Error('Потрібні name і масив parts.');
+ if(raw.parts.length>250)throw Error('Максимум 250 частин.');
+ const parts=raw.parts.map(b=>{
+  if(!b||!Array.isArray(b.s)||b.s.length!==3||!b.s.every(n=>Number.isFinite(n)&&n>=.05&&n<=50))throw Error('Некоректний розмір частини.');
+  return {p:vec(b.p,[0,0,0]),s:[...b.s],c:color(b.c,'#879cc6'),shape:shapes.includes(b.shape)?b.shape:'box',decor:!!b.decor,damage:!!b.damage};
+ });
+ const rules=(Array.isArray(raw.rules)?raw.rules:[]).slice(0,50).filter(r=>r&&['collect','checkpoint','teleport'].includes(r.type)).map(r=>({
+  type:r.type,p:vec(r.p,[0,0,0]),to:vec(r.to,[0,0,0]),radius:Math.max(.5,Math.min(5,Number(r.radius)||1.5))
+ }));
+ return {name:raw.name.trim().slice(0,40),description:String(raw.description||'Карта Studio').slice(0,140),spawn:vec(raw.spawn,[0,0,8]),ground:color(raw.ground,'#83ad72'),parts,rules,thumbnail:image(raw.thumbnail)};
+}
+export function loadStudio(){
+ try{return JSON.parse(localStorage.getItem(KEY)||'[]').filter(x=>typeof x.id==='string'&&x.id.startsWith('local-')).map(x=>({...validate(x),id:x.id}));}catch{return [];}
+}
+function persist(list){localStorage.setItem(KEY,JSON.stringify(list));}
+export function createLocalPlace(raw){
+ const m=validate(raw),parts=m.parts.map(b=>({...b,p:[...b.p],s:[...b.s]}));
+ const rules=m.rules.map(r=>({...r,used:false}));
+ for(const r of rules)if(r.type==='collect')parts.push({p:[...r.p],s:[.55,.8,.55],c:'#f6c945',shape:'prism',decor:true,rule:r});
+ let spawn=[...m.spawn],cool=0,count=0;
+ return {spawn:[...spawn],ground:{size:100,color:m.ground,grid:'#769f69'},parts,npcs:[],
+  onUpdate(dt,g){
+   cool=Math.max(0,cool-dt);
+   for(const r of rules){
+    if(Math.hypot(g.pos[0]-r.p[0],g.pos[1]+.6-r.p[1],g.pos[2]-r.p[2])>r.radius)continue;
+    if(r.type==='collect'&&!r.used){r.used=true;count++;const b=parts.find(b=>b.rule===r);if(b)b.hidden=true;}
+    if(r.type==='checkpoint'){spawn=[...r.p];this.spawn=[...spawn];}
+    if(r.type==='teleport'&&!cool){g.pos=[...r.to];g.vel=[0,0,0];cool=1;}
+   }
+   if(g.pos[1]<-10){g.pos=[...spawn];g.vel=[0,0,0];}
+   const total=rules.filter(r=>r.type==='collect').length;
+   if(total)this.status='Предмети · '+count+' / '+total;
+  }
+ };
+}
+export const masterPrompt=`Створи оригінальну карту для Boplox Studio. Поверни лише валідний JSON без Markdown за цим прикладом:
+${JSON.stringify(example,null,2)}
+Зроби цікаву карту з чітким спавном, маршрутами, кольорами HEX і деталями. Координати p і spawn мають порядок [x,y,z], s — повні розміри. Земля на y=0, межі світу від -49 до 49. До 250 частин. shape може бути box, bevel, round або prism. decor=true вимикає колізію, damage=true завдає шкоди. Додай rules типів collect, checkpoint або teleport з p, radius та для teleport також to. Для checkpoint p — позиція ніг після відродження. Розмісти об’єкти без перекриття спавну. Не додавай HTML, JavaScript чи зовнішні посилання. Окремо опиши ідею обкладинки у форматі 16:9.`;
+export function studioHTML(list){
+ return `<h1 class="pageTitle">Boplox Studio</h1><p class="pageIntro">Створюй карти з JSON, додавай обкладинки та тестуй їх у цьому браузері.</p>
+ <section class="panel studioPanel"><h2>Промпт для нейромережі</h2><p>Скопіюй промпт, встав у нейромережу та перенеси отриманий JSON у редактор.</p><button id="copyPrompt" class="primary">Скопіювати промпт</button></section>
+ <section class="panel studioPanel"><h2>Редактор карти</h2><label>Імпортувати JSON <input id="studioFile" type="file" accept=".json,application/json"></label>
+ <label>Код карти JSON <textarea id="studioCode" spellcheck="false">${esc(JSON.stringify(example,null,2))}</textarea></label>
+ <label>Обкладинка PNG, JPEG або WebP <input id="studioImage" type="file" accept="image/png,image/jpeg,image/webp"></label>
+ <img id="studioPreview" class="studioPreview" hidden alt="Обкладинка карти">
+ <div class="studioActions"><button id="studioSave" class="primary">Зберегти карту</button><button id="studioExport" class="secondary">Експорт JSON</button><button id="studioNew" class="secondary">Новий шаблон</button></div><p id="studioMsg" role="status"></p></section>
+ <section class="panel studioPanel"><h2>Мої карти</h2>${list.length?list.map(m=>`<div class="studioRow"><b>${esc(m.name)}</b><button class="secondary" data-edit="${esc(m.id)}">Редагувати</button><button class="secondary" data-delete="${esc(m.id)}">Видалити</button></div>`).join(''):'<p>Поки немає локальних карт.</p>'}</section>
+ <p class="pageIntro">Карти Studio зберігаються лише у цьому браузері. Експортуй JSON для перенесення або публікації розробником.</p>`;
+}
+export function bindStudio(list,onChange){
+ const $=s=>document.querySelector(s),code=$('#studioCode'),msg=$('#studioMsg'),preview=$('#studioPreview');
+ let editing=null,thumb='';
+ const show=t=>{thumb=t;preview.hidden=!t;if(t)preview.src=t;else preview.removeAttribute('src');};
+ const read=()=>{const m=validate(JSON.parse(code.value));m.thumbnail=thumb||m.thumbnail;return m;};
+ const fail=e=>{msg.textContent=e.message||String(e);};
+ $('#copyPrompt').onclick=async()=>{try{await navigator.clipboard.writeText(masterPrompt);msg.textContent='Промпт скопійовано.';}catch{window.prompt('Скопіюй промпт',masterPrompt);msg.textContent='Промпт доступний для копіювання.';}};
+ $('#studioFile').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;if(f.size>1000000)throw Error('JSON завеликий.');const m=validate(JSON.parse(await f.text()));code.value=JSON.stringify(m,null,2);show(m.thumbnail);editing=null;msg.textContent='JSON імпортовано.';}catch(e){fail(e);}};
+ $('#studioImage').onchange=async e=>{try{
+  const f=e.target.files[0];if(!f)return;if(!['image/png','image/jpeg','image/webp'].includes(f.type)||f.size>8000000)throw Error('Обери PNG, JPEG або WebP до 8 МБ.');
+  const bmp=await createImageBitmap(f),c=document.createElement('canvas');c.width=640;c.height=360;
+  const ctx=c.getContext('2d'),scale=Math.max(640/bmp.width,360/bmp.height);
+  ctx.drawImage(bmp,(640-bmp.width*scale)/2,(360-bmp.height*scale)/2,bmp.width*scale,bmp.height*scale);bmp.close();
+  show(c.toDataURL('image/jpeg',.78));msg.textContent='Обкладинка готова.';
+ }catch(e){fail(e);}};
+ $('#studioSave').onclick=()=>{try{
+  const m=read(),id=editing||'local-'+crypto.randomUUID(),next=list.filter(x=>x.id!==id);next.push({...m,id});persist(next);onChange(next);
+ }catch(e){fail(e);}};
+ $('#studioExport').onclick=()=>{try{
+  const m=read(),url=URL.createObjectURL(new Blob([JSON.stringify(m,null,2)],{type:'application/json'})),a=document.createElement('a');
+  a.href=url;a.download='boplox-map.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+ }catch(e){fail(e);}};
+ $('#studioNew').onclick=()=>{editing=null;code.value=JSON.stringify(example,null,2);show('');msg.textContent='Новий шаблон.';};
+ document.querySelectorAll('[data-edit]').forEach(b=>b.onclick=()=>{const m=list.find(x=>x.id===b.dataset.edit);if(!m)return;editing=m.id;code.value=JSON.stringify(m,null,2);show(m.thumbnail);msg.textContent='Редагування карти.';code.scrollIntoView({behavior:'smooth'});});
+ document.querySelectorAll('[data-delete]').forEach(b=>b.onclick=()=>{try{if(!confirm('Видалити локальну карту?'))return;const next=list.filter(x=>x.id!==b.dataset.delete);persist(next);onChange(next);}catch(e){fail(e);}});
+}

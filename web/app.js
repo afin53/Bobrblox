@@ -1,3 +1,4 @@
+import {loadStudio,createLocalPlace,studioHTML,bindStudio} from './studio.js';
 import {paint} from './art.js';
 import {defaults,palette,accessoryNames} from './engine.js';
 import {Game} from './game.js';
@@ -12,6 +13,7 @@ const paths={
  home:'<path d="m3 11 9-8 9 8v9h-6v-6H9v6H3z"/>',
  grid:'<rect x="3" y="3" width="8" height="8" rx="2"/><rect x="14" y="3" width="7" height="8" rx="2"/><rect x="3" y="14" width="8" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/>',
  person:'<rect x="8" y="2" width="8" height="7" rx="2"/><path d="M4 12h16v6h-4v4h-3v-5h-2v5H8v-4H4z"/>',
+ studio:'<path d="m8 6-6 6 6 6m8-12 6 6-6 6m-3-15-2 18"/>',
  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 3"/>',
  play:'<path d="M6 3 21 12 6 21z"/>',
  arrow:'<path d="m9 5 7 7-7 7"/>'
@@ -23,7 +25,7 @@ function read(key,fallback){try{return JSON.parse(localStorage.getItem(key))??fa
 function store(key,val){try{localStorage.setItem(key,JSON.stringify(val));}catch{}}
 const cloud=new Cloud();
 let accessories={...read('boplox.accessories',{})},pendingPlace=null;
-let places=[],user=null,colors={...defaults,...read('boplox.colors',{})},recent=read('boplox.recent',[]),page='home',clean=[],query='';
+let localMaps=loadStudio(),places=[],user=null,colors={...defaults,...read('boplox.colors',{})},recent=read('boplox.recent',[]),page='home',clean=[],query='';
 async function api(path,data,method='POST'){
  if(globalThis.BOPLOX_STATIC)return staticApi(path,data);
  const res=await fetch('/api/'+path,{method:data===undefined?'GET':method,headers:data===undefined?{}:{'Content-Type':'application/json'},body:data===undefined?undefined:JSON.stringify(data)});
@@ -31,7 +33,7 @@ async function api(path,data,method='POST'){
 }
 function reset(){clean.forEach(fn=>fn());clean=[];$('#main').innerHTML='';}
 function drawArt(){document.querySelectorAll('canvas[data-art]').forEach(c=>clean.push(paint(c,c.dataset.art,colors,accessories)));}
-function cards(list){return '<div class="cards">'+list.map(p=>`<article class="card"><div class="art ${esc(p.art)}"><canvas data-art="${esc(p.art)}" aria-label="Ілюстрація ${esc(p.name)}"></canvas></div><div class="cardBody"><h3>${esc(p.name)}</h3><p>${esc(p.description)}</p><div class="cardFoot"><span class="pill">${esc(p.category)}</span><span class="cardCount" data-count="${esc(p.id)}">● 0</span><button class="playMini" data-play="${esc(p.id)}">▶ Грати</button></div></div></article>`).join('')+'</div>';}
+function cards(list){return '<div class="cards">'+list.map(p=>`<article class="card"><div class="art ${esc(p.art)}">${p.thumbnail?'<img class="mapThumbnail" src="'+esc(p.thumbnail)+'" alt="Обкладинка '+esc(p.name)+'">':'<canvas data-art="'+esc(p.art)+'" aria-label="Ілюстрація '+esc(p.name)+'"></canvas>'}</div><div class="cardBody"><h3>${esc(p.name)}</h3><p>${esc(p.description)}</p><div class="cardFoot"><span class="pill">${esc(p.category)}</span><span class="cardCount" data-count="${esc(p.id)}">● 0</span><button class="playMini" data-play="${esc(p.id)}">▶ Грати</button></div></div></article>`).join('')+'</div>';}
 function render(){
  reset();$$('.nav').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
  let html='';
@@ -41,10 +43,15 @@ function render(){
  }else if(query||page==='games'||page==='recent'){
  let list=query?places.filter(p=>(p.name+' '+p.description+' '+p.category).toLowerCase().includes(query)):page==='recent'?recent.map(id=>places.find(p=>p.id===id)).filter(Boolean):places;
  html=`<h1 class="pageTitle">${query?'Результати пошуку':page==='recent'?'Нещодавні ігри':'Усі ігри'}</h1><p class="pageIntro">${query?'Пошук у доступних плейсах.':page==='recent'?'Плейси, які ти вже запускав.':'Обери плейс і вирушай у світ Boplox.'}</p>`+(list.length?cards(list):'<div class="empty">Нічого не знайдено.</div>');
+ }else if(page==='studio'){
+ html=studioHTML(localMaps);
  }else if(page==='avatar'){
  html=`<h1 class="pageTitle">Аватар</h1><p class="pageIntro">Налаштуй кольори частин свого R6-персонажа.</p><div class="avatarLayout"><div class="avatarPreview"><canvas data-art="avatar"></canvas></div><section class="panel"><h2>Кольори персонажа</h2>${Object.entries({head:'Голова',torso:'Тулуб',leftArm:'Ліва рука',rightArm:'Права рука',leftLeg:'Ліва нога',rightLeg:'Права нога'}).map(([k,l])=>`<div class="colorRow"><b>${l}</b><div class="swatches">${palette.map(c=>`<button class="swatch ${colors[k]===c?'selected':''}" style="background:${c}" data-part="${k}" data-color="${c}" aria-label="${l}: ${c}" aria-pressed="${colors[k]===c}"></button>`).join('')}</div></div>`).join('')}<h2 class="accessoryTitle">Аксесуари</h2><div class="accessories">${Object.entries(accessoryNames).map(([k,l])=>`<button class="secondary ${accessories[k]?'chosen':''}" data-accessory="${k}" aria-pressed="${!!accessories[k]}">${l}</button>`).join('')}</div><button id="resetColors" class="secondary">Скинути кольори</button></section></div>`;
  }
- $('#main').innerHTML=html;icons($('#main'));drawArt();updateNetworkUI();
+ $('#main').innerHTML=html;icons($('#main'));drawArt();if(page==='studio')bindStudio(localMaps,updateStudio);updateNetworkUI();
+}
+function updateStudio(list){
+ localMaps=list;places=[...places.filter(p=>!p.local),...list.map(m=>({...m,local:true,category:'Studio',art:'lab'}))];render();
 }
 function go(p){page=p;query='';$('#search').value='';render();window.scrollTo(0,0);}
 $$('.nav').forEach(b=>b.onclick=()=>go(b.dataset.page));
@@ -55,7 +62,7 @@ $('#main').onclick=async e=>{
  let b=e.target.closest('button');if(!b)return;
  if(b.dataset.go)go(b.dataset.go);
  if(b.dataset.play)await launch(b.dataset.play);
- if(b.dataset.accessory){let k=b.dataset.accessory;accessories[k]=!accessories[k];if(accessories[k]&&['cap','crown','headphones'].includes(k))for(const other of ['cap','crown','headphones'])if(other!==k)accessories[other]=false;await saveColors();render();}
+ if(b.dataset.accessory){let k=b.dataset.accessory;accessories[k]=!accessories[k];if(accessories[k]&&['cap','crown','headphones','foxEars','horns'].includes(k))for(const other of ['cap','crown','headphones','foxEars','horns'])if(other!==k)accessories[other]=false;if(accessories[k]&&['visor','shades'].includes(k))accessories[k==='visor'?'shades':'visor']=false;if(accessories[k]&&['backpack','bot'].includes(k))accessories[k==='backpack'?'bot':'backpack']=false;await saveColors();render();}
  if(b.dataset.part){colors[b.dataset.part]=b.dataset.color;await saveColors();render();}
  if(b.id==='resetColors'){colors={...defaults};await saveColors();render();}
 };
@@ -75,9 +82,9 @@ async function launch(id){
  if(configured&&!user){pendingPlace=id;authMode('login');$('#auth').showModal();return;}
  launching=true;
  try{
-  const mod=await import(p.module),world=mod.createPlace();
-  $('#gameCanvas').hidden=false;$('#gameHud').hidden=false;$('#gameTitle').textContent=p.name;$('#gameHelp').textContent=world.pulse?'Клік — кольоровий імпульс · WASD — рух · T — чат':world.football?'WASD — рух · F — удар по м’ячу · T — чат':world.drive?'E — сісти / вийти · WASD — керування · T — чат':world.dynamic?'Клік по помаранчевому блоку — передати володіння й штовхнути · WASD — рух':'WASD — рух · Space — стрибок · миша — камера';$('#pause').hidden=true;
-  await cloud.enter(id,user,world.dynamic);
+  const world=p.local?createLocalPlace(p):(await import(p.module)).createPlace();
+  $('#gameCanvas').hidden=false;$('#gameHud').hidden=false;$('#gameTitle').textContent=p.name;$('#gameHelp').textContent=world.pulse?'Клік — імпульс · V — захопити мишу · WASD — рух · T — чат':world.football?'WASD — рух · F — удар по м’ячу · T — чат':world.drive?'E — сісти / вийти · WASD — керування · T — чат':world.dynamic?'Клік по помаранчевому блоку — передати володіння й штовхнути · WASD — рух':'WASD — рух · Space — стрибок · V — захопити мишу';$('#pause').hidden=true;
+  if(!p.local)await cloud.enter(id,user,world.dynamic);
   document.body.classList.add('playing');$('#playerLabels').hidden=false;game.start(world,colors,accessories);chat.start();updateNetworkUI();recent=[id,...recent.filter(x=>x!==id)].slice(0,20);store('boplox.recent',recent);
  }catch(e){document.body.classList.remove('playing');$('#gameCanvas').hidden=true;$('#gameHud').hidden=true;alert('Не вдалося відкрити плейс: '+e.message);}
  finally{launching=false;}
@@ -155,7 +162,7 @@ $('#rosterButton').onclick=()=>{$('#roster').hidden=!$('#roster').hidden;};
 window.addEventListener('keydown',e=>{if(game.running&&e.code==='Tab'){e.preventDefault();$('#roster').hidden=!$('#roster').hidden;}});
 async function init(){
  try{
-  const out=await api('places');places=out.places;
+  const out=await api('places');places=out.places;updateStudio(localMaps);
   const u=configured?await cloud.init():(await api('session')).user;
   if(u)acceptUser(u);
  }catch(e){console.warn(e.message);if(!places.length){$('#main').innerHTML='<div class="empty">Не вдалося завантажити плейси.</div>';return;}}

@@ -1,3 +1,4 @@
+import {scenery} from './scenery.js';
 export function createPlace(){
  const parts=[];
  const add=(p,s,c,shape='bevel',decor=false)=>parts.push({p,s,c,shape,decor});
@@ -9,5 +10,8 @@ export function createPlace(){
   add([x-.15,3.65,z],[2.1,.8,2.1],'#78ce86','bevel',true);
   add([x+.15,4.1,z],[1.15,.38,1.15],'#9dde92','bevel',true);
  }
+ const {flower,lamp}=scenery(parts);
+ for(let x=-16;x<=16;x+=2)for(const z of [-16,9])flower(x,z,Math.round(x)%4?'#ef86ac':'#f1c95f');
+ for(const x of [-16,16])for(const z of [-12,0,10])lamp(x,z,2.6);
  return {spawn:[0,0,10],ground:{size:100,color:'#83b887',grid:'#75a77a'},parts,npcs:[{p:[3,0,3],color:'#ef9b60',radius:2}]};
 }

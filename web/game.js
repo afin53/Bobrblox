@@ -29,9 +29,19 @@ function sound(kind){
 }
 export class Game{
  constructor(canvas){this.canvas=canvas;this.renderer=new Renderer(canvas);this.keys=new Set();this.running=false;this.paused=false;
-  window.addEventListener('keydown',e=>{if(!this.running||e.target?.matches?.('input,textarea'))return;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();this.keys.add(e.code);if(e.code==='Space'&&!e.repeat&&!this.paused)this.jump=true;if(e.code==='KeyE'&&!e.repeat&&!this.paused)this.interact();if(e.code==='KeyF'&&!e.repeat&&!this.paused)this.football?.kick();if(e.code==='Escape'&&!e.repeat)this.onMenu?.();});
+  window.addEventListener('keydown',e=>{if(!this.running||e.target?.matches?.('input,textarea'))return;if(['Space','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault();if(e.code==='KeyV'&&!e.repeat&&!this.paused){
+   if(document.pointerLockElement===canvas)document.exitPointerLock();
+   else {try{const p=canvas.requestPointerLock?.();p?.catch?.(()=>{});}catch{}}
+   return;
+  }
+  this.keys.add(e.code);if(e.code==='Space'&&!e.repeat&&!this.paused)this.jump=true;if(e.code==='KeyE'&&!e.repeat&&!this.paused)this.interact();if(e.code==='KeyF'&&!e.repeat&&!this.paused)this.football?.kick();if(e.code==='Escape'&&!e.repeat)this.onMenu?.();});
   window.addEventListener('keyup',e=>this.keys.delete(e.code));window.addEventListener('blur',()=>this.keys.clear());
-  canvas.addEventListener('pointerdown',e=>{if(this.running&&!this.paused){this.down=[e.clientX,e.clientY];this.drag=e.clientX;this.dragY=e.clientY;canvas.setPointerCapture(e.pointerId);}});
+  document.addEventListener('mousemove',e=>{
+   if(document.pointerLockElement!==canvas||!this.running||this.paused)return;
+   this.yaw-=e.movementX*.0028;
+   this.pitch=Math.max(this.firstPerson?-1.35:.18,Math.min(this.firstPerson?1.35:1.05,this.pitch+e.movementY*.0028));
+  });
+  canvas.addEventListener('pointerdown',e=>{if(this.running&&!this.paused){if(this.firstPerson){this.arena?.fire();return;}this.down=[e.clientX,e.clientY];this.drag=e.clientX;this.dragY=e.clientY;canvas.setPointerCapture(e.pointerId);}});
   canvas.addEventListener('pointermove',e=>{if(this.drag==null)return;this.yaw-=(e.clientX-this.drag)*.006;this.pitch=Math.max(.18,Math.min(1.05,this.pitch+(e.clientY-this.dragY)*.005));this.drag=e.clientX;this.dragY=e.clientY;});
   canvas.addEventListener('pointerup',e=>{
    if(this.arena&&this.down&&Math.hypot(e.clientX-this.down[0],e.clientY-this.down[1])<6&&this.view){
@@ -52,15 +62,15 @@ export class Game{
   canvas.addEventListener('wheel',e=>{if(this.running){e.preventDefault();this.distance=Math.max(5,Math.min(15,this.distance+e.deltaY*.012));}},{passive:false});
  }
  start(place,colors,accessories={}){
-  this.place=place;this.colors=colors||defaults;this.accessories=accessories;this.pos=[...place.spawn];this.vel=[0,0,0];this.facing=0;this.yaw=.55;this.pitch=.43;this.distance=8;this.hp=100;this.grounded=false;this.time=0;this.stepTimer=0;this.damageTimer=0;this.jump=false;this.keys.clear();this.paused=false;this.running=true;
+  this.firstPerson=!!place.pulse;document.body.classList.toggle('firstPerson',this.firstPerson);this.place=place;this.colors=colors||defaults;this.accessories=accessories;this.pos=[...place.spawn];this.vel=[0,0,0];this.facing=0;this.yaw=.55;this.pitch=this.firstPerson?0:.43;this.distance=8;this.hp=100;this.grounded=false;this.time=0;this.stepTimer=0;this.damageTimer=0;this.jump=false;this.keys.clear();this.paused=false;this.running=true;
   this.car=place.drive?{p:[...place.drive.spawn],yaw:Math.PI,speed:0,driving:false,checkpoint:0,laps:0}:null;
   this.football=place.football?new Football(this.network,this):null;
   this.arena=place.pulse?new PulseArena(this.network,this):null;
   if(this.car){let hash=0;for(const c of this.network?.sid||'')hash=(hash*31+c.charCodeAt(0))>>>0;this.car.p[0]+=(hash%5-2)*2.7;this.pos=[this.car.p[0]+1.7,0,this.car.p[2]+3];}
   this.pushClock=0;this.npcs=(place.npcs||[]).map(n=>({...n,base:[...n.p]}));place.onEnter?.(this);this.last=performance.now();sound('click');requestAnimationFrame(t=>this.frame(t));
  }
- stop(){this.running=false;this.football?.stop();this.football=null;this.arena?.stop();this.arena=null;document.getElementById('driveStatus').hidden=true;this.keys.clear();this.drag=null;}
- pause(v){this.paused=v;this.keys.clear();this.drag=null;}
+ stop(){if(document.pointerLockElement===this.canvas)document.exitPointerLock();document.body.classList.remove('firstPerson');this.running=false;this.football?.stop();this.football=null;this.arena?.stop();this.arena=null;document.getElementById('driveStatus').hidden=true;this.keys.clear();this.drag=null;}
+ pause(v){if(v&&document.pointerLockElement===this.canvas)document.exitPointerLock();this.paused=v;this.keys.clear();this.drag=null;}
  interact(){
   if(!this.car)return;
   if(this.car.driving){
@@ -98,7 +108,8 @@ export class Game{
   // Acceleration and friction are time based, leaving a short stopping slide.
   let speed=5.4,accel=len?12:5.5;
   for(const [i,v] of [[0,x*speed],[2,z*speed]]){let d=v-this.vel[i],step=accel*dt;this.vel[i]+=Math.max(-step,Math.min(step,d));}
-  if(len){let aim=Math.atan2(x,z),diff=Math.atan2(Math.sin(aim-this.facing),Math.cos(aim-this.facing));this.facing+=diff*Math.min(1,dt*14);}
+  if(this.firstPerson)this.facing=this.yaw+Math.PI;
+  else if(len){let aim=Math.atan2(x,z),diff=Math.atan2(Math.sin(aim-this.facing),Math.cos(aim-this.facing));this.facing+=diff*Math.min(1,dt*14);}
   if(this.jump&&this.grounded){this.vel[1]=8;this.grounded=false;sound('jump');}this.jump=false;
   this.vel[1]-=20*dt;
   const parts=this.place.parts||[];
@@ -170,9 +181,12 @@ export class Game{
   if(this.football)blocks.push(...this.football.render());
   if(this.arena)blocks.push(...this.arena.render());
   const team=this.football?.teamOf(this.network?.sid),colors=team==null?this.colors:{...this.colors,torso:team===0?'#ef6a64':'#5b9df4'};
-  if(!this.car?.driving)blocks.push(...turn(avatar(this.pos,colors,this.time*10,speed,this.accessories),this.pos,this.facing));
+  if(!this.car?.driving&&!this.firstPerson)blocks.push(...turn(avatar(this.pos,colors,this.time*10,speed,this.accessories),this.pos,this.facing));
   let d=this.distance,cp=Math.cos(this.pitch),eye=[x+Math.sin(this.yaw)*d*cp,y+1.65+Math.sin(this.pitch)*d,z+Math.cos(this.yaw)*d*cp];
-  this.view={eye,target:[x,y+1.55,z],fov:58};
+  if(this.firstPerson){
+   const eye=[x,y+1.65,z],cp=Math.cos(this.pitch);
+   this.view={eye,target:[x-Math.sin(this.yaw)*cp,y+1.65-Math.sin(this.pitch),z-Math.cos(this.yaw)*cp],fov:68};
+  }else this.view={eye,target:[x,y+1.55,z],fov:58};
   this.renderer.draw(blocks,this.view);
   const labels=document.getElementById('playerLabels');
   if(labels){

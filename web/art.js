@@ -17,12 +17,31 @@ function island(){
  tiles(a,-4,-3,9,7,.19,'#72d596');return a;
 }
 export function scene(kind){
- if(kind==='skyline'||kind==='crystals'||kind==='pulse'){
-  const c=kind==='skyline'?['#58c7b4','#6c9ded','#a18ae8']:kind==='crystals'?['#65e4c7','#b89bff','#e8c85c']:['#747bc3','#65e4c7','#ffb65d'];
-  const a=[B([0,-.6,0],[9,.8,7],'#455579'),B([0,-.12,0],[9,.2,7],c[0])];
-  for(let i=0;i<5;i++){let x=-3+i*1.5,y=.25+i*.25,z=Math.sin(i*1.7)*1.1;
-   a.push(B([x,y,z],[1.1,.4,1.3],c[i%3],{shape:'bevel'}),B([x,y+.35,z],[.3,.3,.3],c[(i+1)%3],{shape:'sphere'}));}
-  a.push(...avatar([0,.05,2]));return a;
+ if(kind==='skyline'){
+  const a=[B([0,-.65,0],[10,.7,7],'#455579')],cs=['#58c7b4','#6c9ded','#a18ae8','#e99964'];
+  for(let i=0;i<7;i++){
+   const x=-4+i*1.32,y=i*.31,z=Math.sin(i*1.5)*1.5;
+   a.push(B([x,y,z],[1.15,.48,1.25],cs[i%4],{shape:'bevel'}),
+    B([x,y-.33,z],[.85,.18,.9],'#34435a'),B([x,y+.26,z],[.34,.04,.34],'#f6df82',{shape:'round'}));
+  }
+  return a;
+ }
+ if(kind==='crystals'){
+  const a=[B([0,-.5,0],[10,.9,7],'#486d70'),B([0,-.02,0],[9.8,.18,6.8],'#78ae94')];
+  for(let i=0;i<12;i++){
+   const x=-4+(i%6)*1.6,z=i<6?-1.7:1.2,h=.65+(i%3)*.4,c=i%2?'#b89bff':'#65e4c7';
+   a.push(B([x,.1+h/2,z],[.7,h,.7],c,{shape:'prism'}),B([x,.11,z],[.95,.12,.95],'#567d86',{shape:'round'}));
+  }
+  return a;
+ }
+ if(kind==='pulse'){
+  const a=[B([0,-.5,0],[10,.9,7],'#455579'),B([0,0,0],[9.7,.15,6.7],'#7186bb')];
+  for(const x of [-4.7,4.7])a.push(B([x,.65,0],[.27,1.3,6.6],'#5368a0'));
+  a.push(B([0,.65,-3.2],[9.6,1.3,.25],'#5368a0'));
+  for(const x of [-2.7,0,2.7])a.push(B([x,.5,-1.3],[1,1,1],'#747bc3',{shape:'bevel'}),
+   B([x,1.35,-1.3],[.65,.65,.65],'#65e4c7',{shape:'sphere'}));
+  a.push(...avatar([0,.08,2],{...defaults,torso:'#9279e8'},0,0,{visor:true}));
+  return a;
  }
  if(kind==='football'){
   const a=[B([0,-.5,0],[10,.9,7],'#476c55'),B([0,0,0],[9.8,.15,6.8],'#60a56c'),B([0,.09,0],[9,.02,.10],'#e8efda')];

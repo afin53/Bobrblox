@@ -1,3 +1,4 @@
+import {hasProfanity} from './profanity.js';
 // GitHub Pages demo storage. Accounts exist only in this browser.
 const defaults={head:'#f6c945',torso:'#5b9df4',leftArm:'#f6c945',rightArm:'#f6c945',leftLeg:'#34435a',rightLeg:'#34435a'};
 const read=()=>{try{return JSON.parse(localStorage.getItem('boplox.demoUsers')||'{}');}catch{return {};}};
@@ -15,7 +16,7 @@ export async function staticApi(path,data){
   const r=await fetch(new URL('../places/catalog.json',import.meta.url));
   if(!r.ok)throw Error('Каталог плейсів недоступний');
   const places=await r.json();
-  return {places:places.map(p=>({...p,module:new URL('..'+p.module,import.meta.url).href}))};
+  return {places:places.map(p=>({...p,module:new URL('..'+p.module,import.meta.url).href,thumbnail:p.thumbnail?new URL('..'+p.thumbnail,import.meta.url).href:undefined}))};
  }
  const users=read(),session=sessionStorage.getItem('boplox.demoSession');
  if(path==='session')return {user:visible(users[session])};
@@ -27,6 +28,7 @@ export async function staticApi(path,data){
  if(!['login','register'].includes(path))throw Error('Невідомий запит');
  const username=String(data.username||''),password=String(data.password||''),key=username.toLowerCase();
  if(!/^[A-Za-z0-9_А-Яа-яІіЇїЄєҐґ]{3,20}$/.test(username)||['__proto__','constructor','prototype'].includes(key))throw Error('Нік має містити 3–20 літер, цифр або _.');
+ if(path==='register'&&hasProfanity(username))throw Error('Обери інший логін без образливих слів.');
  if(password.length<8||password.length>128)throw Error('Пароль має містити 8–128 символів.');
  if(path==='register'){
   if(Object.hasOwn(users,key))throw Error('Цей нік уже зайнятий у цьому браузері.');
