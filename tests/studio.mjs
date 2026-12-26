@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import {validate,createLocalPlace,example,masterPrompt} from '../web/studio.js';
 import {createPlace} from '../places/skyline.js';
-const m=validate(example);
-assert.equal(m.parts.length,2);assert(masterPrompt.includes('checkpoint'));
+const m=validate({...example,generatedBy:'ChatGPT'});
+assert.equal(m.parts.length,2);assert.equal(m.generatedBy,'ChatGPT');assert(masterPrompt.includes('checkpoint'));
+assert.equal(validate({...example,generatedBy:'x'.repeat(80)}).generatedBy.length,40);
 assert.throws(()=>validate({...example,parts:Array(251).fill({})}));
 assert.equal(validate({...example,thumbnail:'javascript:alert(1)'}).thumbnail,'');
 const w=createLocalPlace({...example,rules:[{type:'collect',p:[0,1,0],radius:2},{type:'checkpoint',p:[3,0,0],radius:1.5},{type:'teleport',p:[6,0,0],to:[9,0,0],radius:1.5}]});
