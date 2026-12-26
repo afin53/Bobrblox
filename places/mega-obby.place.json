@@ -1,0 +1,9 @@
+{
+  "id": "mega-obby",
+  "name": "MEGA OBBY: 120 платформ",
+  "description": "Величезне оббі з 10 зонами, високими стрибками, перешкодами та чекпойнтами.",
+  "art": "skyline",
+  "category": "Паркур",
+  "module": "/places/mega-obby.js",
+  "order": 2
+}
