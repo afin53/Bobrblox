@@ -16,7 +16,7 @@ class Channel{
  async send(msg){for(const c of topics.get(this.topic)||[])if(c!==this||this.opts.config.broadcast?.self)queueMicrotask(()=>c.fire('broadcast',msg.event,{payload:structuredClone(msg.payload)}));return 'ok';}
 }
 const client={channel:(t,o)=>new Channel(t,o),async removeChannel(c){topics.get(c.topic)?.delete(c);notify(c.topic);}};
-const a=new Cloud(),b=new Cloud();a.client=client;b.client=client;a.sid='a';b.sid='b';a.joined=1;b.joined=2;
+const a=new Cloud(client),b=new Cloud(client);a.sid='a';b.sid='b';a.joined=1;b.joined=2;
 const profile=name=>({username:name,colors:{},accessories:{cap:true}});
 await a.connect(profile('Alice'));await b.connect(profile('Bob'));await flush();
 assert.equal(a.lobbyPlayers.length,2);
