@@ -83,7 +83,7 @@ export class Cloud {
   await this.exit();this.placeId=id;this.initBody(body);
   if(!this.client||!profile)return;
   this.profileData=profile;if(this.lobby)await this.lobby.track(this.presence());
-  this.epoch=0;this.owner=null;this.host=null;this.peers.clear();this.ready=false;this.syncClock=0;this.syncBusy=false;this.syncWarned=false;
+  this.epoch=0;this.owner=null;this.host=null;this.peers.clear();this.ready=false;this.sendClock=0;
   const ch=this.client.channel('boplox:room:'+id,{config:{private:true,broadcast:{self:false},presence:{key:this.sid}}});
   this.room=ch;
   ch.on('presence',{event:'sync'},()=>{
@@ -96,7 +96,14 @@ export class Cloud {
    else if(this.ready&&this.host===this.sid&&this.body)this.send(ch,'grant',this.grantData());
    this.notify();
   });
-  // Ignore client-authored movement broadcasts. Positions come only from boplox_world_sync.
+  ch.on('broadcast',{event:'move'},({payload:p})=>{
+   if(this.room!==ch||!p||p.sid===this.sid||!this.members?.has(p.sid)||!vec(p.p)||!Number.isFinite(p.yaw))return;
+   const m=this.members.get(p.sid),old=this.peers.get(p.sid);
+   const car=p.car&&vec(p.car.p)&&Number.isFinite(p.car.yaw)?{p:[...p.car.p],yaw:p.car.yaw,driving:!!p.car.driving,speed:Math.max(-12,Math.min(25,Number(p.car.speed)||0)),side:Math.max(-12,Math.min(12,Number(p.car.side)||0))}:null;
+   const carTarget=car?{...car}:null;
+   if(car&&old?.car){car.p=[...old.car.p];car.yaw=old.car.yaw;}
+   this.peers.set(p.sid,{...m,car,carTarget,colors:cleanColors(m.colors),accessories:cleanAccessories(m.accessories),target:p.p,pos:old?.pos||[...p.p],yaw:old?.yaw??p.yaw,targetYaw:p.yaw,sitTarget:Math.max(0,Math.min(1,Number(p.sit)||0)),sitPose:old?.sitPose||0,speed:Math.max(0,Math.min(1,Number(p.speed)||0))});
+  });
   ch.on('broadcast',{event:'impact'},({payload:p})=>{
    if(this.room!==ch||!p||p.to!==this.sid||!this.members?.has(p.sid)||!Array.isArray(p.impulse)||p.impulse.length!==2||!p.impulse.every(n=>Number.isFinite(n)&&Math.abs(n)<=15))return;
    const now=Date.now();if(now-(this.impactTimes.get(p.sid)||0)<250)return;
@@ -188,48 +195,15 @@ export class Cloud {
   }
   if(this.initial&&this.body&&(!this.room||this.owner===this.sid))stepBody(this.body,dt,this.initial.s,game.place.parts||[]);
   if(!this.room||!this.ready)return;
-  // Player movement is checked by the Supabase RPC; Realtime is no longer trusted as the source of positions.
-  this.syncClock=(this.syncClock||0)+dt;
-  if(this.syncClock>=.14&&!this.syncBusy){
-   this.syncClock=0;this.syncBusy=true;
-   const room=this.room;
-   this.client.rpc('boplox_world_sync',{
-    p_world:this.placeId,p_sid:this.sid,p_device:deviceId(),p_pos:game.pos,
-    p_yaw:game.facing,p_sit:game.sitPose||0,p_driving:!!game.car?.driving,p_reset:false
-   }).then(({data,error})=>{
-    if(error){if(!this.syncWarned){this.syncWarned=true;console.warn('Boplox server movement validation:',error.message);}return;}
-    if(this.room!==room||!data)return;
-    if(data.status==='correct'&&Array.isArray(data.self?.p)){
-     game.pos=[...data.self.p];game.vel=[0,0,0];
-    }
-    if(Array.isArray(data.peers)){
-     const active=new Set();
-     for(const p of data.peers){
-      if(!p||typeof p.sid!=='string'||p.sid===this.sid||!vec(p.p)||!Number.isFinite(p.yaw))continue;
-      active.add(p.sid);
-      const old=this.peers.get(p.sid);
-      const car=p.car&&vec(p.car.p)&&Number.isFinite(p.car.yaw)?{...p.car,p:[...p.car.p]}:null;
-      this.peers.set(p.sid,{
-       ...p,car,carTarget:car?{...car,p:[...car.p]}:null,
-       colors:cleanColors(p.colors),accessories:cleanAccessories(p.accessories),
-       target:[...p.p],pos:old?.pos||[...p.p],yaw:old?.yaw??p.yaw,targetYaw:p.yaw,
-       sitTarget:Math.max(0,Math.min(1,Number(p.sit)||0)),sitPose:old?.sitPose||0,
-       speed:Math.max(0,Math.min(1,Number(p.speed)||0))
-      });
-     }
-     for(const sid of this.peers.keys())if(!active.has(sid))this.peers.delete(sid);
-    }
-    this.notify();
-   }).catch(error=>{
-    if(!this.syncWarned){this.syncWarned=true;console.warn('Boplox server movement validation:',error.message);}
-   }).finally(()=>{if(this.room===room)this.syncBusy=false;});
-  }
-  this.grantClock=(this.grantClock||0)+dt;
+  this.sendClock=(this.sendClock||0)+dt;
+  if(this.sendClock<.1)return;this.sendClock=0;
+  this.send(this.room,'move',{sid:this.sid,p:game.pos,yaw:game.facing,sit:game.sitPose||0,speed:Math.min(1,Math.hypot(game.vel[0],game.vel[2])/5.4),car:game.car?{p:game.car.p,yaw:game.car.yaw,driving:game.car.driving,speed:game.car.speed||0,side:game.car.side||0}:null});
+  this.grantClock=(this.grantClock||0)+.1;
   if(this.host===this.sid&&this.body&&this.grantClock>=1){this.grantClock=0;this.send(this.room,'grant',this.grantData());}
   if(this.initial&&this.body&&this.owner===this.sid)this.send(this.room,'body',{sid:this.sid,epoch:this.epoch,...this.body});
  }
  async exit(){
-  this.chatSeen=new Set();this.pollAt=0;this.accessAt=0;const ch=this.room;this.room=null;this.ready=false;this.footballReady=false;this.peers.clear();this.carImpacts=[];this.impactTimes.clear();this.members=new Map();this.owner=null;this.host=null;this.body=null;this.initial=null;this.placeId=null;this.syncBusy=false;this.syncClock=0;
+  this.chatSeen=new Set();this.pollAt=0;this.accessAt=0;const ch=this.room;this.room=null;this.ready=false;this.footballReady=false;this.peers.clear();this.carImpacts=[];this.impactTimes.clear();this.members=new Map();this.owner=null;this.host=null;this.body=null;this.initial=null;this.placeId=null;
   if(ch)await this.client.removeChannel(ch);
   if(this.lobby)await this.lobby.track(this.presence());this.notify();
  }
