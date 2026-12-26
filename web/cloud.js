@@ -96,14 +96,7 @@ export class Cloud {
    else if(this.ready&&this.host===this.sid&&this.body)this.send(ch,'grant',this.grantData());
    this.notify();
   });
-  ch.on('broadcast',{event:'move'},({payload:p})=>{
-   if(this.room!==ch||!p||p.sid===this.sid||!this.members?.has(p.sid)||!vec(p.p)||!Number.isFinite(p.yaw))return;
-   const m=this.members.get(p.sid),old=this.peers.get(p.sid);
-   const car=p.car&&vec(p.car.p)&&Number.isFinite(p.car.yaw)?{p:[...p.car.p],yaw:p.car.yaw,driving:!!p.car.driving,speed:Math.max(-12,Math.min(25,Number(p.car.speed)||0)),side:Math.max(-12,Math.min(12,Number(p.car.side)||0))}:null;
-   const carTarget=car?{...car}:null;
-   if(car&&old?.car){car.p=[...old.car.p];car.yaw=old.car.yaw;}
-   this.peers.set(p.sid,{...m,car,carTarget,colors:cleanColors(m.colors),accessories:cleanAccessories(m.accessories),target:p.p,pos:old?.pos||[...p.p],yaw:old?.yaw??p.yaw,targetYaw:p.yaw,sitTarget:Math.max(0,Math.min(1,Number(p.sit)||0)),sitPose:old?.sitPose||0,speed:Math.max(0,Math.min(1,Number(p.speed)||0))});
-  });
+  // Ignore client-authored movement broadcasts. Positions come only from boplox_world_sync.
   ch.on('broadcast',{event:'impact'},({payload:p})=>{
    if(this.room!==ch||!p||p.to!==this.sid||!this.members?.has(p.sid)||!Array.isArray(p.impulse)||p.impulse.length!==2||!p.impulse.every(n=>Number.isFinite(n)&&Math.abs(n)<=15))return;
    const now=Date.now();if(now-(this.impactTimes.get(p.sid)||0)<250)return;
